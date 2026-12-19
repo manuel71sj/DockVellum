@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dockvellum-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dockvellum}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dockvellum}
+      POSTGRES_DB: ${POSTGRES_DB:-dockvellum}
+    volumes:
+      - dockvellum_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dockvellum} -d ${POSTGRES_DB:-dockvellum}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: dockvellum-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY_ID:-dockvellum}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}
+    volumes:
+      - dockvellum_minio_data:/data
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest
+    container_name: dockvellum-minio-init
+    restart: "on-failure"
+    depends_on:
+      - minio
+    environment:
+      MC_HOST_local: http://${STORAGE_ACCESS_KEY_ID:-dockvellum}:${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}@minio:9000
+    command: ["mb", "--ignore-existing", "local/${STORAGE_BUCKET:-dockvellum}"]
+
+volumes:
+  dockvellum_pgdata:
+  dockvellum_minio_data:
