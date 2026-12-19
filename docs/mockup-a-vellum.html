@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockVellum — Version A: Architectural Vellum</title>
+<style>
+/* Hallmark · macrostructure: Workbench · theme: custom (Architectural Vellum) · paper: light · display: geometric-sans · accent: teal */
+:root {
+  --bg: oklch(95.3% 0.012 92);           /* #F3F0E6 */
+  --grid: oklch(21% 0.01 170 / 0.048);
+  --surface: oklch(98.1% 0.008 92);      /* #FAF8F2 */
+  --surface-sub: oklch(92.4% 0.015 92);  /* #EAE6D9 */
+  --ink: oklch(21% 0.01 170);            /* #141918 */
+  --ink-soft: oklch(38% 0.012 170);      /* #414B48 */
+  --muted: oklch(52% 0.012 170);         /* #68726E */
+  --primary: oklch(43% 0.085 182);       /* #0B5E58 */
+  --primary-hover: oklch(36% 0.078 182); /* #084944 */
+  --primary-ink: oklch(98.1% 0.008 92);  /* #FAF8F2 */
+  --primary-tint: oklch(43% 0.085 182 / 0.09);
+  --primary-border: oklch(43% 0.085 182 / 0.34);
+  --row-hover: oklch(43% 0.085 182 / 0.045);
+  --office: oklch(44% 0.075 245);        /* #2B547E */
+  --office-border: oklch(44% 0.075 245 / 0.36);
+  --accent: oklch(54% 0.145 36);         /* #C4451C */
+  --accent-tint: oklch(54% 0.145 36 / 0.10);
+  --accent-border: oklch(54% 0.145 36 / 0.42);
+  --border: oklch(87.2% 0.014 92);       /* #D9D5C9 */
+  --border-strong: oklch(76.5% 0.016 92);/* #B8B3A4 */
+  --shadow-drawer: 0 8px 24px oklch(21% 0.01 170 / 0.16);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px;
+  --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --font-display: "Space Grotesk", "Pretendard Variable", -apple-system, sans-serif;
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: var(--space-6) var(--space-6);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, [tabindex], input { font-family: inherit; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+button:active { transform: scale(0.98); }
+.app { display: grid; grid-template-rows: 52px 1fr; height: 100vh; }
+/* 상단 표제란 바 */
+.topbar {
+  background: var(--surface);
+  border-bottom: 1.5px solid var(--border-strong);
+  display: flex; align-items: stretch; justify-content: space-between;
+  padding-right: var(--space-5); gap: var(--space-4);
+}
+.title-block { display: flex; align-items: center; }
+.brand-cell {
+  display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4);
+  border-right: 1px solid var(--border-strong); height: 100%;
+  font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.brand-mark {
+  width: 24px; height: 24px; border: 1.5px solid var(--primary);
+  display: grid; place-items: center; color: var(--primary);
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+}
+.sheet-meta {
+  display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3);
+  font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap;
+}
+.tabs { display: flex; align-items: center; gap: var(--space-1); }
+.tab {
+  border: 1px solid transparent; background: transparent;
+  padding: 6px var(--space-3); font-size: 13px; font-weight: 600; color: var(--ink-soft);
+  cursor: pointer; border-radius: 3px; white-space: nowrap;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.tab.active { background: var(--primary-tint); color: var(--primary); border-color: var(--primary-border); }
+.user-chip { display: flex; align-items: center; gap: var(--space-2); font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; }
+.role-badge {
+  font-family: var(--font-mono); font-size: 11px; padding: 2px var(--space-2);
+  border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink);
+}
+/* 3열 본문 */
+.workspace { display: grid; grid-template-columns: 240px 1fr 404px; min-height: 0; }
+.rail {
+  background: var(--surface); border-right: 1px solid var(--border);
+  padding: var(--space-4) var(--space-3); display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto;
+}
+.rail-label {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  margin: 0 0 var(--space-2) var(--space-2);
+}
+.space-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.space-item {
+  padding: var(--space-2) var(--space-3); border-radius: 3px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent;
+}
+.space-item.active {
+  background: var(--primary-tint); border-color: var(--primary-border);
+}
+.space-name { font-weight: 600; font-size: 13.5px; color: var(--ink); display: flex; align-items: center; gap: var(--space-2); }
+.space-dot { width: 6px; height: 6px; background: var(--primary); border-radius: 1px; flex-shrink: 0; }
+.space-meta { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.btn-new-space {
+  margin-top: auto; width: 100%; padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border-strong); background: var(--bg);
+  color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer;
+  border-radius: 3px; white-space: nowrap;
+}
+.btn-new-space:hover { border-color: var(--primary); color: var(--primary); }
+/* 중앙 파일 탐색기 */
+.explorer { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); overflow-y: auto; }
+.exp-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: var(--space-3); flex-wrap: wrap;
+  border-bottom: 2px solid var(--ink); padding-bottom: var(--space-3);
+}
+.crumb { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-bottom: var(--space-1); }
+.exp-title { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.btn {
+  padding: 7px var(--space-3); border-radius: 3px; font-size: 13px; font-weight: 600;
+  cursor: pointer; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--ink); white-space: nowrap;
+  transition: background-color 140ms var(--ease-out);
+}
+.btn-grow { flex: 1; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-danger { color: var(--accent); border-color: var(--accent-border); }
+.perm-strip {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2);
+  background: var(--surface); border: 1px solid var(--border); padding: var(--space-2) var(--space-3);
+  font-size: 12.5px; color: var(--ink-soft);
+}
+.perm-tags { display: flex; gap: var(--space-1); font-family: var(--font-mono); font-size: 11px; }
+.ptag { padding: 2px 6px; background: var(--bg); border: 1px solid var(--border); }
+.ptag.on { background: var(--primary-tint); color: var(--primary); border-color: var(--primary-border); }
+.table-plate { background: var(--surface); border: 1px solid var(--border-strong); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.col-check { width: 36px; }
+thead th {
+  text-align: left; padding: var(--space-2) var(--space-3); font-size: 11.5px; font-weight: 700;
+  color: var(--muted); background: var(--surface-sub);
+  border-bottom: 1px solid var(--border-strong);
+}
+tbody tr { border-bottom: 1px solid var(--border); cursor: pointer; }
+tbody tr:hover { background: var(--row-hover); }
+tbody tr.selected { background: var(--primary-tint); }
+td { padding: var(--space-3); vertical-align: middle; }
+.fname { font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: var(--space-2); }
+.ext {
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+  padding: 2px 6px; border: 1px solid var(--border-strong); background: var(--bg);
+}
+.ext.cad { color: var(--primary); border-color: var(--primary-border); background: var(--primary-tint); }
+.ext.office { color: var(--office); border-color: var(--office-border); }
+.ext.pdf { color: var(--accent); border-color: var(--accent-border); background: var(--accent-tint); }
+.mono { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status-ok { color: var(--primary); font-weight: 600; font-size: 12px; }
+/* 우측 도면 검수 패널 */
+.preview {
+  background: var(--surface); border-left: 1px solid var(--border-strong);
+  padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow-y: auto;
+}
+.pv-title-block {
+  border: 1px solid var(--border-strong); background: var(--bg);
+  display: grid; grid-template-columns: 1fr auto;
+}
+.pv-tb-main { padding: var(--space-2) var(--space-3); border-right: 1px solid var(--border); }
+.pv-title { margin: 0; font-size: 14.5px; font-weight: 700; word-break: break-all; }
+.pv-sub { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+.pv-tb-scale {
+  padding: var(--space-2) var(--space-3); font-family: var(--font-mono); font-size: 11px;
+  display: flex; flex-direction: column; justify-content: center; text-align: right;
+  color: var(--primary); font-weight: 700;
+}
+.pv-rev { color: var(--muted); font-weight: 500; }
+.canvas-wrap { border: 1px solid var(--border-strong); background: var(--bg); overflow: hidden; }
+.ruler-top {
+  height: 20px; background: var(--surface-sub); border-bottom: 1px solid var(--border-strong);
+  display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-2);
+  font-family: var(--font-mono); font-size: 9.5px; color: var(--muted);
+}
+.canvas-box { height: 212px; position: relative; display: grid; place-items: center; overflow: hidden; }
+.cad-svg { transition: transform 140ms var(--ease-out); }
+.cad-line { fill: none; stroke: var(--primary); stroke-width: 1.5; }
+.cad-sub { fill: none; stroke: var(--primary); stroke-width: 1; }
+.cad-dash { fill: none; stroke: var(--primary); stroke-width: 1; stroke-dasharray: 4 3; }
+.cad-mark { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.cad-txt { fill: var(--ink); font-family: var(--font-mono); font-size: 9.5px; }
+.cad-dim { fill: var(--muted); font-family: var(--font-mono); font-size: 9px; }
+.layer-bar {
+  border-top: 1px solid var(--border); background: var(--surface);
+  padding: 6px var(--space-2); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2);
+}
+.layers { display: flex; gap: var(--space-1); font-family: var(--font-mono); font-size: 10px; }
+.lchip { padding: 2px 6px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink-soft); }
+.lchip.on { border-color: var(--primary); color: var(--primary); background: var(--primary-tint); font-weight: 700; }
+.canvas-tools { display: flex; gap: var(--space-1); }
+.canvas-tools button {
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink);
+  font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px; cursor: pointer; white-space: nowrap;
+}
+.log-box { border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.log-box h3 { margin: 0 0 var(--space-2); font-size: 12px; font-weight: 700; color: var(--muted); }
+.log-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px;
+}
+.log-row:last-child { border-bottom: 0; }
+.guest-pill {
+  font-family: var(--font-mono); font-size: 10px; padding: 1px 5px;
+  background: var(--accent-tint); color: var(--accent); font-weight: 700;
+}
+.mobile-bar { display: none; }
+.mobile-nav { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
+@media (max-width: 1024px) {
+  .workspace { grid-template-columns: 204px 1fr; }
+  .preview { grid-column: 1 / -1; border-left: 0; border-top: 1.5px solid var(--border-strong); }
+}
+@media (max-width: 767px) {
+  .app { grid-template-rows: 48px 1fr; height: auto; min-height: 100vh; padding-bottom: 64px; }
+  .topbar { padding-right: var(--space-3); gap: var(--space-2); }
+  .brand-cell { padding: 0 var(--space-3); border-right: 0; }
+  .sheet-meta, .tabs, .role-badge { display: none; }
+  .workspace { grid-template-columns: 1fr; }
+  .rail { display: none; }
+  .rail.open {
+    display: flex; position: fixed; inset: 48px 0 56px 0; z-index: 30;
+    border-right: 0; box-shadow: var(--shadow-drawer);
+  }
+  .explorer { padding: var(--space-3); gap: var(--space-3); }
+  .exp-title { font-size: 18px; }
+  .actions { width: 100%; }
+  .actions .btn { flex: 1; padding: var(--space-2); font-size: 12px; text-align: center; }
+  .perm-strip { font-size: 12px; padding: var(--space-2); }
+  table thead { display: none; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  tbody tr {
+    display: grid; grid-template-columns: 26px 1fr auto; gap: 2px var(--space-2);
+    padding: var(--space-3) var(--space-2); align-items: center;
+  }
+  td { padding: 0; }
+  td:nth-child(3), td:nth-child(5) { display: none; }
+  td:nth-child(4) { font-size: 11.5px; }
+  .preview { padding: var(--space-3); border-left: 0; border-top: 1.5px solid var(--border-strong); }
+  .canvas-box { height: 184px; }
+  .mobile-bar {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border: 1px solid var(--border-strong);
+    background: var(--bg); color: var(--ink); font-size: 16px; border-radius: 3px; cursor: pointer;
+  }
+  .mobile-nav {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; height: 56px; z-index: 40;
+    background: var(--surface); border-top: 1.5px solid var(--border-strong);
+  }
+  .mobile-nav button {
+    border: 0; background: transparent; font-size: 12px; font-weight: 600;
+    color: var(--muted); cursor: pointer; white-space: nowrap;
+  }
+  .mobile-nav button.active { color: var(--primary); background: var(--primary-tint); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="title-block">
+      <div class="brand-cell">
+        <button type="button" class="mobile-bar" id="menuBtn" aria-label="스페이스 메뉴 열기">☰</button>
+        <span class="brand-mark">DV</span>
+        <span>DockVellum</span>
+      </div>
+      <div class="sheet-meta">
+        <span>SHEET A-01</span>
+        <span>·</span>
+        <span>ARCHITECTURAL VELLUM</span>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="스페이스 메뉴">
+      <button class="tab active" type="button">파일 탐색기</button>
+      <button class="tab" type="button">권한·초대 (5)</button>
+      <button class="tab" type="button">열람·다운로드 로그</button>
+    </nav>
+    <div class="user-chip">
+      <span class="role-badge">생성 권한 보유</span>
+      <span>김설계</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="rail">
+      <div>
+        <p class="rail-label">내 스페이스</p>
+        <ul class="space-list">
+          <li class="space-item active" tabindex="0">
+            <span class="space-name"><span class="space-dot" aria-hidden="true"></span>프로젝트 A 건축도면</span>
+            <span class="space-meta">OWNER · 24 FILES · GUEST 2</span>
+          </li>
+          <li class="space-item" tabindex="0">
+            <span class="space-name">협력사 시방서 공유</span>
+            <span class="space-meta">MEMBER · VIEW / DL</span>
+          </li>
+          <li class="space-item" tabindex="0">
+            <span class="space-name">설비 점검 자료실</span>
+            <span class="space-meta">MEMBER · VIEW / UP / DL</span>
+          </li>
+        </ul>
+      </div>
+      <button type="button" class="btn-new-space">+ 새 스페이스 생성</button>
+    </aside>
+
+    <main class="explorer">
+      <div class="exp-head">
+        <div>
+          <div class="crumb">HOME / 01_건축도면 / 2026_실시설계</div>
+          <h1 class="exp-title">프로젝트 A 건축도면</h1>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary">업로드</button>
+          <button type="button" class="btn" id="zipBtn">ZIP 다운로드 (2)</button>
+          <button type="button" class="btn btn-danger">삭제</button>
+        </div>
+      </div>
+
+      <div class="perm-strip">
+        <span><b>게스트 링크 활성 2건</b> · 접근 비밀번호 + 식별 이메일 기록 중</span>
+        <div class="perm-tags">
+          <span class="ptag on">보기</span>
+          <span class="ptag on">업로드</span>
+          <span class="ptag on">다운로드</span>
+          <span class="ptag on">삭제</span>
+        </div>
+      </div>
+
+      <div class="table-plate">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-check"><input type="checkbox" id="chkAll" aria-label="전체 선택"></th>
+              <th>이름</th>
+              <th>변환 상태</th>
+              <th>크기</th>
+              <th>수정일</th>
+            </tr>
+          </thead>
+          <tbody id="fileRows">
+            <tr data-name="2026_구조상세도" data-type="FOLDER" data-size="12 items" tabindex="0">
+              <td><input type="checkbox" class="fchk" checked aria-label="2026_구조상세도 선택"></td>
+              <td><div class="fname"><span class="ext">DIR</span>2026_구조상세도</div></td>
+              <td class="mono">폴더</td>
+              <td class="mono">12 items</td>
+              <td class="mono">2026-12-19</td>
+            </tr>
+            <tr class="selected" data-name="A-101_1층_평면도.dwg" data-type="2D CAD · SVG" data-size="4.8 MB" tabindex="0">
+              <td><input type="checkbox" class="fchk" checked aria-label="A-101_1층_평면도.dwg 선택"></td>
+              <td><div class="fname"><span class="ext cad">DWG</span>A-101_1층_평면도.dwg</div></td>
+              <td class="status-ok">SVG 변환 완료</td>
+              <td class="mono">4.8 MB</td>
+              <td class="mono">2026-12-19</td>
+            </tr>
+            <tr data-name="공정표_최종검토_v2.xlsx" data-type="OFFICE · PDF" data-size="1.2 MB" tabindex="0">
+              <td><input type="checkbox" class="fchk" aria-label="공정표_최종검토_v2.xlsx 선택"></td>
+              <td><div class="fname"><span class="ext office">XLSX</span>공정표_최종검토_v2.xlsx</div></td>
+              <td class="status-ok">PDF 변환 완료</td>
+              <td class="mono">1.2 MB</td>
+              <td class="mono">2026-12-18</td>
+            </tr>
+            <tr data-name="건축_시방서_최종본.pdf" data-type="PDF · DIRECT" data-size="2.1 MB" tabindex="0">
+              <td><input type="checkbox" class="fchk" aria-label="건축_시방서_최종본.pdf 선택"></td>
+              <td><div class="fname"><span class="ext pdf">PDF</span>건축_시방서_최종본.pdf</div></td>
+              <td class="status-ok">즉시 열람</td>
+              <td class="mono">2.1 MB</td>
+              <td class="mono">2026-12-18</td>
+            </tr>
+            <tr data-name="S-204_배관단면도.dxf" data-type="2D CAD · SVG" data-size="3.4 MB" tabindex="0">
+              <td><input type="checkbox" class="fchk" aria-label="S-204_배관단면도.dxf 선택"></td>
+              <td><div class="fname"><span class="ext cad">DXF</span>S-204_배관단면도.dxf</div></td>
+              <td class="status-ok">SVG 변환 완료</td>
+              <td class="mono">3.4 MB</td>
+              <td class="mono">2026-12-17</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <aside class="preview">
+      <div class="pv-title-block">
+        <div class="pv-tb-main">
+          <h2 class="pv-title" id="pvTitle">A-101_1층_평면도.dwg</h2>
+          <div class="pv-sub" id="pvMeta">2D CAD · SVG · 4.8 MB · 열람 시 PREVIEW 기록</div>
+        </div>
+        <div class="pv-tb-scale">
+          <span>1:100</span>
+          <span class="pv-rev">REV.02</span>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <div class="ruler-top">
+          <span>0</span><span>|</span><span>3,000</span><span>|</span><span>6,000</span><span>|</span><span>9,000</span><span>|</span><span>12,400 mm</span>
+        </div>
+        <div class="canvas-box">
+          <svg class="cad-svg" id="cadSvg" viewBox="0 0 340 190" width="330" height="184" aria-label="2D CAD 도면 미리보기">
+            <rect class="cad-line" x="18" y="14" width="304" height="162"/>
+            <line class="cad-sub" x1="18" y1="94" x2="322" y2="94"/>
+            <line class="cad-sub" x1="146" y1="14" x2="146" y2="176"/>
+            <line class="cad-dash" x1="244" y1="14" x2="244" y2="94"/>
+            <circle class="cad-mark" cx="146" cy="94" r="18"/>
+            <text class="cad-txt" x="28" y="34">ZONE A-1 · 12,400mm</text>
+            <text class="cad-txt" x="156" y="34">CORE-02</text>
+            <text class="cad-dim" x="28" y="114">DWG → SVG · PAN/ZOOM</text>
+          </svg>
+        </div>
+        <div class="layer-bar">
+          <div class="layers">
+            <span class="lchip on">WALL</span>
+            <span class="lchip on">AXIS</span>
+            <span class="lchip">DIM</span>
+          </div>
+          <div class="canvas-tools">
+            <button type="button" id="zoomOut" aria-label="축소">-</button>
+            <button type="button" id="zoomReset">100%</button>
+            <button type="button" id="zoomIn" aria-label="확대">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn btn-primary btn-grow">원본 다운로드</button>
+        <button type="button" class="btn btn-grow">게스트 링크 공유</button>
+      </div>
+
+      <div class="log-box">
+        <h3>최근 열람·다운로드</h3>
+        <div class="log-row">
+          <div><span class="guest-pill">게스트</span> partner@vendor.co.kr</div>
+          <span class="mono">ZIP · 14:22</span>
+        </div>
+        <div class="log-row">
+          <div><span class="guest-pill">게스트</span> partner@vendor.co.kr</div>
+          <span class="mono">PREVIEW · 14:20</span>
+        </div>
+        <div class="log-row">
+          <div><span>일반</span> lee@org.co</div>
+          <span class="mono">FILE · 11:05</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <nav class="mobile-nav" aria-label="모바일 하단 메뉴">
+    <button type="button" class="active">파일 탐색</button>
+    <button type="button">권한·초대</button>
+    <button type="button">열람 로그</button>
+  </nav>
+</div>
+<script>
+const menuBtn = document.getElementById('menuBtn');
+if (menuBtn) menuBtn.addEventListener('click', () => document.querySelector('.rail').classList.toggle('open'));
+document.querySelectorAll('.tab, .mobile-nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+let scale = 1;
+const cadSvg = document.getElementById('cadSvg');
+const zoomReset = document.getElementById('zoomReset');
+function applyZoom() {
+  cadSvg.style.transform = `scale(${scale})`;
+  zoomReset.textContent = `${Math.round(scale * 100)}%`;
+}
+document.getElementById('zoomIn').addEventListener('click', () => { scale = Math.min(1.6, +(scale + 0.15).toFixed(2)); applyZoom(); });
+document.getElementById('zoomOut').addEventListener('click', () => { scale = Math.max(0.7, +(scale - 0.15).toFixed(2)); applyZoom(); });
+zoomReset.addEventListener('click', () => { scale = 1; applyZoom(); });
+
+const rows = document.querySelectorAll('#fileRows tr');
+const pvTitle = document.getElementById('pvTitle');
+const pvMeta = document.getElementById('pvMeta');
+const zipBtn = document.getElementById('zipBtn');
+function updateZip() {
+  const n = document.querySelectorAll('.fchk:checked').length;
+  zipBtn.textContent = n > 0 ? `ZIP 다운로드 (${n})` : 'ZIP 다운로드';
+}
+rows.forEach(r => {
+  r.addEventListener('click', e => {
+    if (e.target.tagName === 'INPUT') { updateZip(); return; }
+    rows.forEach(x => x.classList.remove('selected'));
+    r.classList.add('selected');
+    pvTitle.textContent = r.dataset.name;
+    pvMeta.textContent = `${r.dataset.type} · ${r.dataset.size} · 열람 시 PREVIEW 기록`;
+  });
+});
+document.getElementById('chkAll').addEventListener('change', e => {
+  document.querySelectorAll('.fchk').forEach(c => c.checked = e.target.checked);
+  updateZip();
+});
+</script>
+</body>
+</html>

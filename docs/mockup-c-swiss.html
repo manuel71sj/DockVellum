@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockVellum — Version C: Swiss Editorial Archive</title>
+<style>
+/* Hallmark · macrostructure: Catalogue · theme: custom (Swiss Editorial Archive) · paper: light · display: display-heavy · accent: cobalt */
+:root {
+  --bg: oklch(96.8% 0.005 245);          /* #F4F6F8 */
+  --surface: oklch(99.2% 0.003 245);     /* #FCFDFE */
+  --row-hover: oklch(95.5% 0.008 245);   /* #EFF3F7 */
+  --ink: oklch(18% 0.015 250);           /* #0C1116 */
+  --ink-soft: oklch(39% 0.02 248);       /* #3B4854 */
+  --muted: oklch(55% 0.022 248);         /* #667584 */
+  --primary: oklch(48% 0.21 264);        /* #1648D0 */
+  --primary-ink: oklch(98.5% 0.004 245); /* #F8FAFC */
+  --primary-tint: oklch(96.2% 0.018 260);/* #EEF4FF */
+  --primary-fill: oklch(48% 0.21 264 / 0.08);
+  --danger: oklch(55% 0.21 27);          /* #D92D20 */
+  --danger-tint: oklch(97% 0.014 25);    /* #FEF3F2 */
+  --border: oklch(88% 0.012 248);        /* #D4DCE4 */
+  --border-strong: oklch(18% 0.015 250); /* #0C1116 */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px;
+  --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --font-display: "SUIT Variable", "Pretendard Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "SF Mono", "Geist Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; border-radius: 0 !important; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-sans); font-size: 14px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, [tabindex] { font-family: inherit; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+button:active { transform: scale(0.98); }
+.layout { display: grid; grid-template-columns: 224px 1fr 348px; min-height: 100vh; }
+/* 좌측 스위스 네비게이션 */
+.nav {
+  background: var(--surface); border-right: 1px solid var(--border);
+  padding: var(--space-6) var(--space-4); display: flex; flex-direction: column; gap: var(--space-6);
+}
+.logo {
+  font-family: var(--font-display); font-weight: 800; font-size: 19px;
+  letter-spacing: -0.035em; line-height: 1.1;
+  border-bottom: 2px solid var(--border-strong); padding-bottom: var(--space-3);
+}
+.logo small {
+  display: block; font-family: var(--font-mono); font-size: 10px;
+  font-weight: 700; color: var(--primary); margin-top: 5px; letter-spacing: 0.08em;
+}
+.nav-group-title { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 0 0 var(--space-2); }
+.nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.nav-list li {
+  padding: var(--space-2) var(--space-3); font-weight: 600; font-size: 13.5px; cursor: pointer;
+  border: 1px solid transparent; color: var(--ink-soft);
+  display: flex; align-items: center; gap: var(--space-2);
+}
+.nav-list li.active { border-color: var(--primary); background: var(--primary-tint); color: var(--primary); }
+.nav-sq { width: 6px; height: 6px; background: var(--primary); flex-shrink: 0; }
+.nav-foot {
+  margin-top: auto; border-top: 2px solid var(--border-strong); padding-top: var(--space-3);
+  font-size: 12px; color: var(--muted);
+}
+/* 중앙 아카이브 본문 */
+.main { padding: var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
+.head-grid {
+  display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-4);
+  border-bottom: 2px solid var(--border-strong); padding-bottom: var(--space-4);
+}
+.kicker { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--primary); letter-spacing: 0.06em; }
+.title {
+  margin: var(--space-1) 0 0; font-family: var(--font-display);
+  font-size: 28px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1;
+}
+.btn-group { display: flex; gap: var(--space-2); }
+.btn {
+  padding: var(--space-2) var(--space-3); border: 1.5px solid var(--border-strong); background: var(--surface);
+  color: var(--ink); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.btn-grow { flex: 1; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+/* 1줄 4분할 선형 지표 바 */
+.metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong);
+  background: var(--surface); margin: 0;
+}
+.metric { padding: var(--space-3) var(--space-4); border-right: 1px solid var(--border); }
+.metric:last-child { border-right: 0; }
+.metric dt { font-size: 11px; color: var(--muted); font-weight: 600; }
+.metric dd { margin: var(--space-1) 0 0; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.text-primary { color: var(--primary); }
+/* 고밀도 인덱스 표 */
+.index-wrap { background: var(--surface); border: 1px solid var(--border); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+.col-check { width: 36px; }
+th {
+  text-align: left; padding: var(--space-2) var(--space-3); font-size: 11.5px; font-weight: 700; color: var(--ink);
+  border-bottom: 2px solid var(--border-strong); background: var(--bg);
+}
+td { padding: var(--space-3); border-bottom: 1px solid var(--border); font-size: 13.5px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--row-hover); }
+tbody tr.active { background: var(--primary-tint); }
+.code-tag {
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+  padding: 2px 6px; border: 1px solid var(--border); margin-right: var(--space-2);
+}
+.code-tag.pri { border-color: var(--primary); color: var(--primary); }
+.code-tag.red { border-color: var(--danger); color: var(--danger); background: var(--danger-tint); }
+.mono { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 우측 수직 타임라인 인스펙터 */
+.inspector {
+  background: var(--surface); border-left: 1px solid var(--border);
+  padding: var(--space-6) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4);
+}
+.ins-label {
+  font-size: 12px; font-weight: 800; color: var(--ink);
+  border-bottom: 2px solid var(--border-strong); padding-bottom: 6px; margin: 0 0 var(--space-2);
+}
+.ins-file { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+.pv-frame {
+  border: 1.5px solid var(--border-strong); background: var(--bg);
+  height: 192px; display: grid; place-items: center; overflow: hidden;
+}
+.sw-svg { transition: transform 140ms var(--ease-out); }
+.sw-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.sw-sub { fill: none; stroke: var(--ink); stroke-width: 1; }
+.sw-zone { fill: var(--primary-fill); stroke: var(--primary); stroke-width: 1.4; }
+.sw-txt { fill: var(--ink); font-family: var(--font-mono); font-size: 9.5px; }
+.sw-pri { fill: var(--primary); font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; }
+.kv { display: grid; grid-template-columns: 84px 1fr; gap: 6px var(--space-2); font-size: 12.5px; margin: 0; }
+.kv dt { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.kv dd { margin: 0; font-weight: 700; }
+.timeline { border-left: 2px solid var(--border-strong); margin-left: var(--space-1); padding-left: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.t-item { position: relative; }
+.t-item::before {
+  content: ""; position: absolute; left: -17px; top: 5px;
+  width: 8px; height: 8px; background: var(--surface); border: 2px solid var(--border-strong);
+}
+.t-item.guest::before { background: var(--primary); border-color: var(--primary); }
+.t-item strong { display: block; font-size: 12.5px; }
+.t-item span { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.mobile-header { display: none; }
+.mobile-dock { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
+@media (max-width: 1024px) {
+  .layout { grid-template-columns: 200px 1fr; }
+  .inspector { grid-column: 1 / -1; border-left: 0; border-top: 2px solid var(--border-strong); }
+}
+@media (max-width: 767px) {
+  body { padding-bottom: 58px; }
+  .layout { grid-template-columns: 1fr; min-height: auto; }
+  .mobile-header {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface); border-bottom: 2px solid var(--border-strong);
+    padding: var(--space-2) var(--space-3); position: sticky; top: 0; z-index: 30;
+  }
+  .mobile-header .m-brand { font-family: var(--font-display); font-weight: 800; font-size: 15px; letter-spacing: -0.02em; }
+  .mobile-header button {
+    border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--ink);
+    padding: var(--space-1) var(--space-2); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .nav { display: none; }
+  .nav.open { display: flex; position: fixed; inset: 46px 0 54px 0; z-index: 35; border-right: 0; overflow-y: auto; }
+  .main { padding: var(--space-4) var(--space-3); gap: var(--space-3); }
+  .title { font-size: 21px; }
+  .btn-group { width: 100%; }
+  .btn-group .btn { flex: 1; padding: var(--space-2); font-size: 12px; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .metric { border-bottom: 1px solid var(--border); padding: var(--space-2) var(--space-3); }
+  table thead { display: none; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  tbody tr {
+    display: grid; grid-template-columns: 24px 1fr auto; gap: 2px var(--space-2);
+    padding: var(--space-3); align-items: center; border-bottom: 1px solid var(--border);
+  }
+  td { padding: 0; border: 0; }
+  td:nth-child(3), td:nth-child(5) { display: none; }
+  .inspector { padding: var(--space-4) var(--space-3); border-left: 0; border-top: 2px solid var(--border-strong); }
+  .mobile-dock {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; height: 54px; z-index: 40;
+    background: var(--surface); border-top: 2px solid var(--border-strong);
+  }
+  .mobile-dock button {
+    border: 0; border-right: 1px solid var(--border); background: transparent;
+    font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap;
+  }
+  .mobile-dock button:last-child { border-right: 0; }
+  .mobile-dock button.active { background: var(--primary); color: var(--primary-ink); }
+}
+</style>
+</head>
+<body>
+<header class="mobile-header">
+  <span class="m-brand">DockVellum · SWISS</span>
+  <button type="button" id="mMenuBtn">☰ 스페이스</button>
+</header>
+<div class="layout">
+  <aside class="nav">
+    <div class="logo">
+      DockVellum
+      <small>SWISS ARCHIVE</small>
+    </div>
+    <div>
+      <p class="nav-group-title">스페이스</p>
+      <ul class="nav-list">
+        <li class="active" tabindex="0"><span class="nav-sq" aria-hidden="true"></span>프로젝트 A 건축도면</li>
+        <li tabindex="0">협력사 시방서 공유</li>
+        <li tabindex="0">설비 점검 자료실</li>
+      </ul>
+    </div>
+    <div>
+      <p class="nav-group-title">관리</p>
+      <ul class="nav-list">
+        <li tabindex="0">권한 및 게스트 초대</li>
+        <li tabindex="0">열람·다운로드 감사 로그</li>
+        <li tabindex="0">+ 새 스페이스 생성</li>
+      </ul>
+    </div>
+    <div class="nav-foot">
+      <strong>김설계</strong> · 조직 생성 권한 보유<br>
+      S3 호환 스토리지 연결됨
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="head-grid">
+      <div>
+        <div class="kicker">01_건축도면 / 2026_실시설계</div>
+        <h1 class="title">프로젝트 A 건축도면</h1>
+      </div>
+      <div class="btn-group">
+        <button type="button" class="btn btn-primary">업로드</button>
+        <button type="button" class="btn" id="zipBtn">ZIP 다운로드 (2)</button>
+        <button type="button" class="btn btn-danger">삭제</button>
+      </div>
+    </div>
+
+    <dl class="metrics">
+      <div class="metric"><dt>총 항목</dt><dd>24 FILES</dd></div>
+      <div class="metric"><dt>활성 게스트 링크</dt><dd>2 LINKS</dd></div>
+      <div class="metric"><dt>오늘 열람·다운로드</dt><dd>18 LOGS</dd></div>
+      <div class="metric"><dt>내 권한</dt><dd class="text-primary">ALL (4/4)</dd></div>
+    </dl>
+
+    <div class="index-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-check"><input type="checkbox" id="chkAll" aria-label="전체 선택"></th>
+            <th>문서 / 폴더</th>
+            <th>미리보기</th>
+            <th>크기</th>
+            <th>수정일</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr data-name="2026_구조상세도" data-fmt="FOLDER" data-size="12 items" tabindex="0">
+            <td><input type="checkbox" class="chk" checked aria-label="2026_구조상세도 선택"></td>
+            <td><span class="code-tag">DIR</span><strong>2026_구조상세도</strong></td>
+            <td class="mono">폴더 탐색</td>
+            <td class="mono">12 items</td>
+            <td class="mono">2026-12-19</td>
+          </tr>
+          <tr class="active" data-name="A-101_1층_평면도.dwg" data-fmt="2D CAD → SVG" data-size="4.8 MB" tabindex="0">
+            <td><input type="checkbox" class="chk" checked aria-label="A-101_1층_평면도.dwg 선택"></td>
+            <td><span class="code-tag pri">DWG</span><strong>A-101_1층_평면도.dwg</strong></td>
+            <td class="mono text-primary">SVG 준비됨</td>
+            <td class="mono">4.8 MB</td>
+            <td class="mono">2026-12-19</td>
+          </tr>
+          <tr data-name="공정표_최종검토_v2.xlsx" data-fmt="OFFICE → PDF" data-size="1.2 MB" tabindex="0">
+            <td><input type="checkbox" class="chk" aria-label="공정표_최종검토_v2.xlsx 선택"></td>
+            <td><span class="code-tag">XLSX</span><strong>공정표_최종검토_v2.xlsx</strong></td>
+            <td class="mono">PDF 준비됨</td>
+            <td class="mono">1.2 MB</td>
+            <td class="mono">2026-12-18</td>
+          </tr>
+          <tr data-name="건축_시방서_최종본.pdf" data-fmt="PDF DIRECT" data-size="2.1 MB" tabindex="0">
+            <td><input type="checkbox" class="chk" aria-label="건축_시방서_최종본.pdf 선택"></td>
+            <td><span class="code-tag red">PDF</span><strong>건축_시방서_최종본.pdf</strong></td>
+            <td class="mono">즉시 열람</td>
+            <td class="mono">2.1 MB</td>
+            <td class="mono">2026-12-18</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <aside class="inspector">
+    <div>
+      <p class="ins-label">문서 미리보기</p>
+      <h2 class="ins-file" id="insTitle">A-101_1층_평면도.dwg</h2>
+    </div>
+    <div class="pv-frame">
+      <svg class="sw-svg" id="swSvg" viewBox="0 0 280 170" width="268" height="162" aria-label="2D CAD 도면 미리보기">
+        <rect class="sw-line" x="14" y="14" width="252" height="142"/>
+        <line class="sw-sub" x1="14" y1="84" x2="266" y2="84"/>
+        <line class="sw-sub" x1="120" y1="14" x2="120" y2="156"/>
+        <rect class="sw-zone" x="120" y="14" width="76" height="70"/>
+        <text class="sw-txt" x="24" y="34">GRID A-1 · 12,400</text>
+        <text class="sw-pri" x="128" y="54">CORE-02</text>
+      </svg>
+    </div>
+    <dl class="kv">
+      <dt>FORMAT</dt><dd id="insFmt">2D CAD → SVG</dd>
+      <dt>SIZE</dt><dd id="insSize">4.8 MB</dd>
+      <dt>AUDIT</dt><dd class="text-primary">열람 시 자동 기록</dd>
+    </dl>
+    <div class="btn-group">
+      <button type="button" class="btn btn-primary btn-grow">원본 다운로드</button>
+      <button type="button" class="btn btn-grow" id="swZoom">확대 125%</button>
+    </div>
+    <div>
+      <p class="ins-label">감사 타임라인</p>
+      <div class="timeline">
+        <div class="t-item guest">
+          <strong>[게스트] partner@vendor.co.kr</strong>
+          <span>DOWNLOAD_ZIP · 14:22 · 203.0.113.42</span>
+        </div>
+        <div class="t-item guest">
+          <strong>[게스트] partner@vendor.co.kr</strong>
+          <span>PREVIEW · 14:20 · 203.0.113.42</span>
+        </div>
+        <div class="t-item">
+          <strong>[일반] lee@org.co</strong>
+          <span>DOWNLOAD_FILE · 11:05 · 198.51.100.14</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+<nav class="mobile-dock" aria-label="모바일 하단 메뉴">
+  <button type="button" class="active">파일 인덱스</button>
+  <button type="button">권한·초대</button>
+  <button type="button">감사 로그</button>
+</nav>
+<script>
+const mBtn = document.getElementById('mMenuBtn');
+if (mBtn) mBtn.addEventListener('click', () => document.querySelector('.nav').classList.toggle('open'));
+document.querySelectorAll('.mobile-dock button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+let zoomed = false;
+const swSvg = document.getElementById('swSvg');
+const swZoom = document.getElementById('swZoom');
+swZoom.addEventListener('click', () => {
+  zoomed = !zoomed;
+  swSvg.style.transform = zoomed ? 'scale(1.25)' : 'scale(1)';
+  swZoom.textContent = zoomed ? '원래 크기' : '확대 125%';
+});
+const rows = document.querySelectorAll('#rows tr');
+const zipBtn = document.getElementById('zipBtn');
+function sync() {
+  const n = document.querySelectorAll('.chk:checked').length;
+  zipBtn.textContent = n > 0 ? `ZIP 다운로드 (${n})` : 'ZIP 다운로드';
+}
+rows.forEach(r => {
+  r.addEventListener('click', e => {
+    if (e.target.tagName === 'INPUT') { sync(); return; }
+    rows.forEach(x => x.classList.remove('active'));
+    r.classList.add('active');
+    document.getElementById('insTitle').textContent = r.dataset.name;
+    document.getElementById('insFmt').textContent = r.dataset.fmt;
+    document.getElementById('insSize').textContent = r.dataset.size;
+  });
+});
+document.getElementById('chkAll').addEventListener('change', e => {
+  document.querySelectorAll('.chk').forEach(c => c.checked = e.target.checked);
+  sync();
+});
+</script>
+</body>
+</html>

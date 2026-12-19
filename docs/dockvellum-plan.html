@@ -1,0 +1,1621 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockVellum 하이브리드 문서·도면 공유 앱 기획서</title>
+<style>
+/* 공통 베이스. sheet.css 앞에 붙는다. 언어 전환·글꼴 스택·행간·인쇄 기본만 맡는다. */
+*,*::before,*::after{box-sizing:border-box}
+
+/* 언어 전환: <html lang> 이 기준. 선택되지 않은 언어는 숨긴다. */
+html[lang="ja"] [data-lang="ko"],
+html[lang="ko"] [data-lang="ja"]{display:none!important}
+
+/* 시스템 산세리프 한 가족만 쓴다(웹폰트 금지: 파일 하나로 어디서나 열려야 한다).
+   라틴 글자·숫자는 OS UI 글꼴(SF·Segoe)이 먼저 잡고, 가나·한글은 언어별 고딕으로 떨어진다. */
+html{
+  --latin:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI";
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  --ease-out:cubic-bezier(0.23,1,0.32,1); /* 진입·종료·눌림 공통. 내장 ease-out 보다 초반이 강해 즉각 반응하는 느낌 */
+  -webkit-text-size-adjust:100%;
+}
+html[lang="ja"]{
+  --sans:var(--latin),"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;
+  --lh:1.75;
+  line-break:strict;
+}
+html[lang="ko"]{
+  --sans:var(--latin),"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  --lh:1.7;
+  word-break:keep-all;
+}
+/* 한국어 화면에 그대로 싣는 일본어 원문(lang="ja" 를 직접 단 요소): keep-all 이면 구두점에서만 줄이 끊긴다 */
+html[lang="ko"] [lang="ja"]{word-break:normal;line-break:strict}
+
+body{margin:0;font-family:var(--sans);line-height:var(--lh);overflow-wrap:anywhere;letter-spacing:0}
+/* 줄 끝에 한 글자("ん。")만 남는 것을 막는다. */
+p,li,dd{text-wrap:pretty}
+h1,h2,h3{text-wrap:balance}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--focus,currentColor);outline-offset:2px}
+
+/* 움직임을 줄이도록 요청한 환경에서는 전환·애니메이션을 사실상 없앤다. */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+/* 인쇄: 조작 요소를 숨기고 흰 종이 기준으로 바꾼다. 현재 선택된 언어만 나온다. */
+@media print{
+  .toolbar,.toc,.btn,select,dialog{display:none!important}
+  body{background:#fff!important;color:#000!important}
+  tr,figure,.note,details,pre{break-inside:avoid}
+}
+
+/* ==========================================================================
+   sheet 테마 「Spec Sheet」. base.css 뒤에 붙는다.
+   넓은 화면(≥75rem): 왼쪽 목차 레일 + 시트(본문 열 · 난외 열).
+   표는 내용만큼만 넓어지고, 열이 많으면 화면 오른쪽 끝까지 나간다.
+   색은 :root 토큰, 다크 모드는 토큰만 재정의한다.
+   ========================================================================== */
+
+/* ---- 토큰 (라이트) ---- */
+:root {
+  color-scheme: light dark;
+  --paper: #EFF2F1;        /* 서늘한 회녹색 제도 용지 */
+  --grid: rgba(20, 40, 40, .05);  /* 용지 격자선 */
+  --plate: #FBFCFC;        /* 표·도표 판·버튼 면. 순백은 쓰지 않는다 */
+  --ink: #11171A;          /* 제목·굵은 머리말·mark */
+  --ink-soft: #343D42;     /* 본문. 굵은 글씨와 한 단계 차이를 둬 강조가 떠오르게 */
+  --muted: #5B666B;
+  --rule: #CDD5D6;
+  --rule-strong: #87959A;  /* 축·컨트롤 테두리 */
+  /* 다섯 색 순환: 장마다 하나씩 돌아가며 목차 번호·장 머리 선·소제목 표지·글머리표·표 머리·도표 표지에 쓴다.
+     도식 상자 분류색(fr a~e)과 도표 계열색(s1~s5)도 같은 다섯 색이다 */
+  --c1: #0B7A72;           /* 청록 */
+  --c2: #2F5BD3;           /* 코발트 */
+  --c3: #6D4BC4;           /* 보라 */
+  --c4: #B26A00;           /* 호박 */
+  --c5: #C2416B;           /* 장미 */
+  --c6: #64748B;           /* 슬레이트(외부·사람) */
+  --accent: var(--c1);     /* 문서 전체 포인트(표제란 상태·핵심 수치 첫 값·포커스) */
+  --accent2: var(--c2);    /* 링크·참고 상자 */
+  --on-accent: #F7FAFA;
+  --hl: #FFD84D;           /* mark 형광펜: 굵은 글씨와 함께 써서 멀리서도 보이게 */
+  --zebra: rgba(20, 40, 40, .035);
+  --caution-bg: #FBEED2; --caution-fg: #7D4E00;
+  --danger-bg: #FBE3E1;  --danger-fg: #B42318;
+  --bar-old: #9DA9AE;    --bar-new: var(--accent);
+  --code-bg: #1B2629; --code-fg: #E4ECEC; --code-sub: #93A5A9; --code-line: #2E3C40;
+  --code-key: #7FD3C8; --code-str: #F2C66D; --code-num: #F59E80;
+  --scrim: #0C1213;
+  --focus: var(--accent2);
+
+  /* 글자 크기 6단계: 13 · 13.5(표) · 15(본문) · 17 · 21 · 30 */
+  --fs-sm: .8125rem;
+  --fs-tbl: .84375rem;
+  --fs: .9375rem;
+  --fs-lead: 1.0625rem;
+  --fs-h2: 1.3125rem;
+  --fs-h1: 1.875rem;
+
+  --measure: 38rem;        /* 일본어 한 줄 약 40자 */
+  --gutter: 15rem;         /* 난외 열 */
+  --col-gap: 2.5rem;
+  --sheet: calc(var(--measure) + var(--col-gap) + var(--gutter));
+  --rail: 13.5rem;         /* 목차 레일 */
+  --rail-gap: 3.5rem;      /* 레일과 시트 사이. 장 번호가 여기에 걸린다 */
+  --pad: clamp(1rem, 3vw, 2.5rem);
+  --bar-h: 2.75rem;
+  --cell-x: .75rem;
+  --r-plate: 6px;          /* 반지름 위계: 판 6 > 컨트롤·상자 4 > 표제란 0 */
+  --r-ctl: 4px;
+}
+html[lang="ko"] { --measure: 41rem; }   /* 한국어 한 줄 약 44자 */
+
+/* ---- 토큰 (다크) ---- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #101413;
+    --grid: rgba(231, 236, 234, .035);
+    --plate: #161C1C;
+    --ink: #EEF3F2;
+    --ink-soft: #C3CCC9;
+    --muted: #8F9A97;
+    --rule: #2A3434;
+    --rule-strong: #5A6B6F;
+    --c1: #4FD1C1; --c2: #8AA8F7; --c3: #B69CFF; --c4: #F0B44C; --c5: #F28AA8; --c6: #A5B4C7;
+    --on-accent: #0D1818;
+    --hl: #7A6210;
+    --zebra: rgba(231, 236, 234, .03);
+    --caution-bg: #2E2614; --caution-fg: #E9B85C;
+    --danger-bg: #351B1B;  --danger-fg: #FF9C95;
+    --bar-old: #5F6D71;
+    --code-bg: #0B1112; --code-line: #243033;
+    --scrim: #050808;
+  }
+}
+
+/* ---- 기본 ---- */
+html { scroll-padding-top: calc(var(--bar-h) + 1rem); }
+body {
+  padding-top: var(--bar-h);
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px; /* 제도 용지 격자. 판(표·도표·코드)이 그 위에 놓인다 */
+  color: var(--ink-soft);
+  font-size: var(--fs);
+}
+body:has(dialog[open]) { overflow: hidden; }
+h1, h2, h3, b, strong, th, summary { color: var(--ink); }
+a { color: var(--accent2); text-decoration-color: color-mix(in srgb, var(--accent2) 45%, transparent); text-underline-offset: .2em; }
+
+/* 장 색: 다섯 색을 장 순서대로 돌린다. 목차 같은 줄도 같은 색이라 목차가 색 범례가 된다 */
+main > .sec:nth-child(5n+1), .toc li:nth-child(5n+1) { --sec: var(--c1); }
+main > .sec:nth-child(5n+2), .toc li:nth-child(5n+2) { --sec: var(--c2); }
+main > .sec:nth-child(5n+3), .toc li:nth-child(5n+3) { --sec: var(--c3); }
+main > .sec:nth-child(5n+4), .toc li:nth-child(5n+4) { --sec: var(--c4); }
+main > .sec:nth-child(5n+5), .toc li:nth-child(5n+5) { --sec: var(--c5); }
+.sec { --sec-tint: color-mix(in srgb, var(--sec) 14%, var(--plate)); }
+
+/* ---- 도구줄: 화면 위에 고정 ---- */
+.toolbar {
+  position: fixed; inset: 0 0 auto; z-index: 10;
+  display: flex; align-items: center; gap: .5rem;
+  height: var(--bar-h); padding: 0 var(--pad);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.toolbar-id { margin-right: auto; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.toolbar label { font-size: var(--fs-sm); color: var(--muted); }
+.toolbar select {
+  min-height: 2rem; padding: 0 .5rem;
+  font: inherit; font-size: var(--fs-sm);
+  color: var(--ink); background: var(--plate);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+
+/* ---- 버튼 ---- */
+/* 모션: 호버는 면 색만 150ms ease(마우스 환경에서만), 눌림은 scale(.97) 120ms ease-out */
+.btn {
+  min-height: 2rem; min-width: 2.75rem; padding: 0 .75rem;
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; line-height: 1;
+  color: var(--ink); background: var(--plate);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-ctl);
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .12s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { background: color-mix(in srgb, var(--accent) 12%, var(--plate)); border-color: var(--accent); }
+}
+.btn:active { transform: scale(.97); }
+
+/* ---- 문서 머리 ---- */
+.doc-head { padding: 2rem var(--pad) 0; }
+.doc-head h1 { margin: 0; max-width: var(--sheet); font-size: var(--fs-h1); line-height: 1.3; font-weight: 700; }
+.subtitle { margin: .5rem 0 0; max-width: var(--sheet); font-size: var(--fs-lead); color: var(--muted); }
+
+/* 표제란: 도면 표제란처럼 칸을 나눈 격자. 문서에서 유일하게 힘을 준 곳 */
+.meta {
+  display: flex; flex-wrap: wrap; gap: 1px; /* 줄이 넘어가도 칸이 늘어나 남은 폭을 채운다(grid 면 빈칸이 선 색으로 남는다) */
+  max-width: var(--sheet); margin: 1.5rem 0 0;
+  background: var(--rule); border: 1.5px solid var(--ink);
+}
+.meta > div { flex: 1 1 8.5rem; padding: .45rem .75rem .5rem; background: var(--plate); }
+.meta > div:first-child { flex-basis: 17rem; }
+.meta dt { font-size: .75rem; line-height: 1.5; color: var(--muted); }
+.meta dd { margin: 0; font-size: .875rem; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.meta > div:first-child dd { font-size: var(--fs-lead); font-weight: 700; }
+.meta .status { background: var(--accent); color: var(--on-accent); }
+.meta .status dt { color: inherit; }
+.meta .status dd { display: flex; align-items: center; gap: .35rem; font-weight: 700; }
+
+/* 목차: 좁은 화면에서는 표제란 아래 두 단 목록, 넓은 화면에서는 왼쪽 레일 */
+.toc { max-width: var(--sheet); margin: 1.5rem 0 0; }
+.toc-title { margin: 0 0 .35rem; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); }
+.toc ol { margin: 0; padding: 0; list-style: none; counter-reset: t; columns: 2 14rem; column-gap: 2rem; }
+.toc li { counter-increment: t; break-inside: avoid; }
+/* 모션: 목차 호버는 글자 색만 150ms ease(마우스 환경에서만) */
+.toc a {
+  display: flex; align-items: baseline; gap: .6rem;
+  padding: .3rem 0; border-bottom: 1px solid var(--rule);
+  color: var(--ink); font-size: .875rem; line-height: 1.5; text-decoration: none;
+  transition: color .15s ease;
+}
+/* 장 번호가 없는 문서는 같은 자리에 장 색 사각형을 둔다 */
+.toc a::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 2px; background: var(--sec); transform: translateY(-.05em); }
+body:has(main.num) .toc a::before { content: counter(t); width: auto; min-width: 1.1rem; height: auto; background: none; color: var(--sec); font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (pointer: fine) {
+  .toc a:hover { color: var(--sec); }
+}
+
+/* ---- 본문 ---- */
+main { display: block; counter-reset: sec; padding: 0 var(--pad) 1rem; container-type: inline-size; }
+.sec { max-width: var(--sheet); padding-top: 2.5rem; }
+.sec::after { content: ""; display: table; clear: both; } /* 난외로 나간 상자를 장 안에 가둔다 */
+
+.sec > h2 {
+  position: relative;
+  margin: 0 0 1rem; padding-top: .6rem;
+  border-top: 3px solid var(--sec);
+  font-size: var(--fs-h2); line-height: 1.35; font-weight: 700;
+}
+main.num .sec { counter-increment: sec; }
+main.num .sec > h2::before {
+  content: counter(sec);
+  margin-right: .6rem; color: var(--sec); font-variant-numeric: tabular-nums;
+}
+/* 소제목: 장 색 사각형 표지 */
+.sec > h3 { display: flex; align-items: baseline; gap: .5rem; margin: 1.5rem 0 .5rem; font-size: var(--fs-lead); line-height: 1.45; font-weight: 700; }
+.sec > h3::before { content: ""; flex: none; width: .625rem; height: .625rem; border-radius: 2px; background: var(--sec); }
+.sec > p, .sec > ul, .sec > ol, .sec > h3, .sec > details { max-width: var(--measure); }
+.sec > p { margin: 0 0 .85em; }
+.lead { font-size: var(--fs-lead); color: var(--ink); }
+/* 굵은 머리말: 문단·항목을 <b>요지.</b> 로 시작하면 훑어 읽기만으로 요지가 잡힌다 */
+.sec b, .sec strong { font-weight: 700; }
+
+/* 핵심 문장: 진한 형광펜 + 굵게. 문서당 2곳 이하 */
+mark {
+  padding: .1em .2em; border-radius: 3px;
+  background: var(--hl); color: var(--ink); font-weight: 700;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+
+/* 목록 */
+.sec > ul { margin: 0 0 1rem; padding: 0; list-style: none; }
+.sec > ul li { position: relative; padding: .15rem 0 .15rem 1.1rem; }
+.sec > ul li::before {
+  content: ""; position: absolute; left: .15rem; top: calc(.15rem + .5lh - 2.5px);
+  width: 6px; height: 6px; border-radius: 50%; background: var(--sec);
+}
+
+/* 순서 있는 절차: 원 번호 + 가는 연결선 */
+.steps { margin: 0 0 1rem; padding: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; position: relative; min-height: 1.75rem; padding: 0 0 .9rem 2.5rem; }
+.steps li::before {
+  content: counter(s); position: absolute; left: 0; top: calc(.5lh - .8125rem);
+  display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%;
+  background: var(--sec); color: var(--on-accent);
+  font-size: var(--fs-sm); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.steps li::after { content: ""; position: absolute; left: calc(.8125rem - .5px); top: calc(.5lh + 1.0625rem); bottom: .25rem; width: 1px; background: var(--rule-strong); }
+.steps li:last-child { padding-bottom: 0; }
+.steps li:last-child::after { display: none; }
+
+/* ---- 핵심 수치: 카드 없이 세로 선으로만 나눈 한 줄 ---- */
+.figs { clear: both; display: flex; flex-wrap: wrap; max-width: var(--sheet); margin: 1.25rem 0 1.5rem; padding: 0; }
+.figs > div { flex: 1 1 11rem; padding: .2rem 1.25rem; border-left: 1px solid var(--rule); }
+.figs > div:first-child { padding-left: 0; border-left: 0; }
+.figs dt { margin-bottom: .2rem; font-size: var(--fs-sm); color: var(--muted); }
+.figs dd { display: flex; flex-wrap: wrap; align-items: baseline; margin: 0; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.figs b { font-size: 2rem; font-weight: 700; }
+.figs > div:nth-child(5n+1) b { color: var(--c1); }
+.figs > div:nth-child(5n+2) b { color: var(--c2); }
+.figs > div:nth-child(5n+3) b { color: var(--c3); }
+.figs > div:nth-child(5n+4) b { color: var(--c4); }
+.figs > div:nth-child(5n+5) b { color: var(--c5); }
+.figs small { margin-inline: .15rem .25rem; font-size: .875rem; font-weight: 600; color: var(--muted); }
+.figs strong { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+.figs .to { margin-inline: .35rem; font-size: 1.125rem; color: var(--muted); }
+
+/* ---- 표: 세로선·지브라 없이 머리 아래 굵은 선, 행 사이 가는 선 ----
+   폭은 내용만큼(max-content). 짧은 표는 본문 열 폭, 열이 많은 표는 main 오른쪽 끝(100cqi)까지 넓어진다.
+   셀 안쪽 여백만큼 왼쪽으로 내어 셀 글자가 본문 왼쪽 선과 맞는다. */
+.tbl-wrap {
+  clear: both;
+  width: max-content; min-width: min(100%, var(--measure)); max-width: calc(100cqi + var(--cell-x));
+  margin: 1rem 0 1.5rem calc(-1 * var(--cell-x));
+  overflow-x: auto;
+}
+/* 표 안에서는 단어 중간 줄바꿈을 막는다. 좁은 화면에서 열이 짓눌리는 대신 표가 가로로 스크롤된다 */
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-tbl); line-height: 1.55; overflow-wrap: normal; }
+caption { caption-side: top; padding: 0 var(--cell-x) .5rem; text-align: left; font-size: var(--fs-sm); font-weight: 700; }
+th, td { padding: .5rem var(--cell-x); text-align: left; vertical-align: top; }
+/* 머리는 장 색 옅은 띠 + 장 색 굵은 선, 본문은 밝은 판 위에 짝수 행만 옅게 칠한다(열이 많은 표에서 행을 따라 읽기 쉽게) */
+thead th { padding-block: .45rem; vertical-align: bottom; background: var(--sec-tint); border-bottom: 2px solid var(--sec); font-size: var(--fs-sm); font-weight: 700; }
+tbody { background: var(--plate); }
+tbody tr:nth-child(even) { background: var(--zebra); }
+tbody th, tbody td { border-bottom: 1px solid var(--rule); }
+tbody tr:last-child > * { border-bottom-color: var(--rule-strong); }
+tbody th { font-weight: 600; }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } /* main.num(장 번호)과 겹치지 않게 셀로 한정 */
+@media (hover: hover) and (pointer: fine) {
+  tbody tr:hover { background: var(--sec-tint); } /* 열이 많은 표에서 가로로 읽어 갈 때 행을 놓치지 않게 */
+}
+tr { break-inside: avoid; }
+
+/* ---- 도표 판: 캡션(제목·확대)이 위, 그림이 아래 ----
+   SVG 는 판 폭에 맞춰 늘어나므로 viewBox 가로를 표시 폭(약 880)에 맞춰 그린다 */
+figure {
+  clear: both; display: flex; flex-direction: column;
+  max-width: var(--sheet); margin: 1.25rem 0 1.5rem;
+  background: var(--plate); border: 1px solid var(--rule); border-radius: var(--r-plate);
+}
+figcaption { order: -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .4rem .5rem .4rem 1rem; border-bottom: 1px solid var(--rule); }
+figcaption p { display: flex; align-items: baseline; gap: .5rem; margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
+figcaption p::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 2px; background: var(--sec); }
+figcaption .btn { min-height: 1.75rem; }
+/* 화면 캡처 판: figure.shot > img(가로 화면) 또는 .pair > img 여럿(세로로 긴 패널 캡처를 나란히) */
+figure.shot img { display: block; width: 100%; height: auto; padding: .75rem; }
+figure.shot .pair { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; padding: .75rem; }
+figure.shot .pair img { flex: 0 1 18rem; width: auto; min-width: 0; max-width: 100%; padding: 0; border: 1px solid var(--rule); border-radius: var(--r-ctl); }
+figure.shot img { cursor: zoom-in; } /* 누르면 dialog#dlg 로 확대(doc.js). 캡처는 글자가 작아 본문 폭에서는 읽기 어렵다 */
+.chart { display: block; width: 100%; height: auto; padding: 1rem 1.25rem; overflow: visible; }
+
+/* 도표·도식 클래스. 색은 클래스로만 준다(인라인 fill 금지) */
+.chart text { fill: var(--ink); font-family: var(--sans); font-size: 12px; }
+.chart .axis { stroke: var(--rule-strong); stroke-width: 1; }
+.chart .bar-old { fill: var(--bar-old); }
+.chart .bar-new { fill: var(--bar-new); }
+/* 계열색 s1~s5 */
+.chart .s1 { fill: var(--c1); } .chart .s2 { fill: var(--c2); } .chart .s3 { fill: var(--c3); } .chart .s4 { fill: var(--c4); } .chart .s5 { fill: var(--c5); }
+.chart .val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart .fr { fill: var(--paper); stroke: var(--rule-strong); stroke-width: 1; }
+/* 도식 상자 분류색 fr a~f: 옅은 면 + 같은 색 테두리. 범례를 도표 안에 둔다 */
+.chart .fr.a { --k: var(--c1); } .chart .fr.b { --k: var(--c2); } .chart .fr.c { --k: var(--c3); }
+.chart .fr.d { --k: var(--c4); } .chart .fr.e { --k: var(--c5); } .chart .fr.f { --k: var(--c6); }
+.chart .fr:is(.a, .b, .c, .d, .e, .f) { fill: color-mix(in srgb, var(--k) 12%, var(--plate)); stroke: var(--k); stroke-width: 1.4; }
+.chart .pn { fill: var(--rule); stroke: none; }
+.chart .ln { fill: none; stroke: var(--rule-strong); stroke-width: 1.25; }
+.chart .ah { fill: var(--rule-strong); stroke: none; }            /* 화살촉 */
+.chart .sk { fill: var(--rule); stroke: none; }
+.chart .dim { fill: var(--muted); }
+.chart .bd { font-weight: 700; }
+.chart .sm { font-size: 10.5px; }
+.chart .lg { font-size: 14px; font-weight: 700; }
+.chart .pri { fill: var(--accent); stroke: none; }
+.chart .pri-t { fill: var(--on-accent); font-weight: 700; }
+.chart .ghost { fill: none; stroke: var(--ink); stroke-width: 1; }
+.chart .tag { fill: none; stroke: var(--muted); stroke-width: 1; }
+.chart .tag-on { fill: var(--ink); stroke: none; }
+.chart .inv { fill: var(--paper); font-weight: 700; }
+.chart .later { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 5 4; }
+.chart .hot { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.chart .no { fill: var(--ink); stroke: none; }
+.chart .no-t { fill: var(--paper); font-size: 11px; font-weight: 700; text-anchor: middle; }
+
+/* ---- 강조 상자 3종: 면 색 + 아이콘 + (경고만) 테두리. 한쪽 굵은 띠는 쓰지 않는다 ---- */
+.note {
+  max-width: var(--measure); margin: 1rem 0; padding: .6rem .9rem .7rem;
+  border-radius: var(--r-ctl); font-size: .875rem; line-height: 1.65;
+}
+.note p { margin: 0; }
+.note-title { display: flex; align-items: center; gap: .4rem; margin-bottom: .2rem !important; font-weight: 700; }
+.ic { flex: none; width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.note-info { background: color-mix(in srgb, var(--accent2) 11%, var(--plate)); }
+.note-info .note-title { color: var(--accent2); }
+.note-caution { background: var(--caution-bg); }
+.note-caution .note-title { color: var(--caution-fg); }
+.note-danger { background: var(--danger-bg); border: 1.5px solid var(--danger-fg); }
+.note-danger .note-title { color: var(--danger-fg); }
+
+/* ---- 코드 ---- */
+pre.code {
+  clear: both; max-width: var(--sheet); margin: 1rem 0 1.5rem; padding: 0; overflow-x: auto;
+  background: var(--code-bg); color: var(--code-fg);
+  border: 1px solid var(--code-line); border-radius: var(--r-plate);
+  font: 400 .8125rem/1.65 var(--mono), var(--sans);
+  white-space: pre; overflow-wrap: normal; tab-size: 2;
+}
+pre.code[data-label]::before {
+  content: attr(data-label);
+  position: sticky; left: 0; display: block; padding: .35rem 1rem;
+  border-bottom: 1px solid var(--code-line);
+  font: 600 .75rem/1.5 var(--sans); color: var(--code-sub);
+}
+pre.code code { display: block; min-width: max-content; padding: .75rem 1rem .85rem; }
+.code .k { color: var(--code-key); }
+.code .s { color: var(--code-str); }
+.code .n { color: var(--code-num); }
+
+/* ---- 접이식 Q&A ---- */
+details.qa { border-bottom: 1px solid var(--rule); }
+details.qa:first-of-type { border-top: 1px solid var(--rule); }
+details.qa summary {
+  position: relative; display: flex; align-items: center;
+  min-height: 2.75rem; padding: .45rem 0 .45rem 1.6rem;
+  font-weight: 600; list-style: none; cursor: pointer;
+}
+details.qa summary::-webkit-details-marker { display: none; }
+/* 모션: +/- — 세로 막대를 90도 눕혀 가로 막대에 겹친다. 160ms ease-out, transform 만 */
+details.qa summary::before,
+details.qa summary::after {
+  content: ""; position: absolute; left: .1rem; top: 50%;
+  width: .75rem; height: 2px; margin-top: -1px; background: var(--accent);
+}
+details.qa summary::after { transform: rotate(90deg); transition: transform .16s var(--ease-out); }
+details.qa[open] summary::after { transform: rotate(0deg); }
+@media (hover: hover) and (pointer: fine) {
+  details.qa summary:hover { color: var(--accent); }
+}
+/* 모션: 답변은 열 때만 4px 위에서 180ms 페이드인. 닫을 때는 즉시 */
+.ans { padding: 0 0 .9rem 1.6rem; animation: ans-in .18s var(--ease-out); }
+.ans p { margin: 0; }
+@keyframes ans-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ---- 꼬리말 ---- */
+.doc-foot { padding: 1.5rem var(--pad) 2.5rem; color: var(--muted); font-size: var(--fs-sm); }
+.doc-foot p { max-width: var(--sheet); margin: 0; padding-top: .75rem; border-top: 1px solid var(--rule); }
+
+/* ---- 확대 모달 ---- */
+/* 모션: 열 때 200ms / 닫을 때 120ms ease-out, opacity + scale(.985)만. 배경막도 같은 곡선·길이 */
+dialog.dlg {
+  width: min(96vw, 100rem); max-width: none; max-height: 94dvh; margin: auto; padding: 0; overflow: auto;
+  background: var(--plate); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: var(--r-plate);
+  opacity: 0; transform: scale(.985);
+  transition: opacity .12s var(--ease-out), transform .12s var(--ease-out), overlay .12s allow-discrete, display .12s allow-discrete;
+}
+dialog.dlg[open] {
+  opacity: 1; transform: none;
+  transition: opacity .2s var(--ease-out), transform .2s var(--ease-out), overlay .2s allow-discrete, display .2s allow-discrete;
+}
+@starting-style { dialog.dlg[open] { opacity: 0; transform: scale(.985); } }
+dialog.dlg::backdrop {
+  background: color-mix(in srgb, var(--scrim) 0%, transparent);
+  transition: background-color .12s var(--ease-out), overlay .12s allow-discrete, display .12s allow-discrete;
+}
+dialog.dlg[open]::backdrop { background: color-mix(in srgb, var(--scrim) 60%, transparent); transition-duration: .2s; }
+@starting-style { dialog.dlg[open]::backdrop { background: color-mix(in srgb, var(--scrim) 0%, transparent); } }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .4rem .5rem .4rem 1rem; border-bottom: 1px solid var(--rule); }
+.dlg-head form { margin: 0; }
+.dlg-title { margin: 0; font-size: var(--fs-sm); font-weight: 700; }
+.dlg-body { padding: 1rem; overflow-x: auto; }
+.dlg-body .chart { max-height: calc(94dvh - 5rem); }
+@media (max-width: 600px) { .dlg-body .chart { min-width: 44rem; max-height: none; } } /* 폰에서는 창보다 넓게 두고 가로로 밀어 읽는다 */
+/* 캡처 확대: 넓은 화면에서는 창 높이에 맞추고, 폰에서는 도표처럼 창보다 넓게 두고 밀어 읽는다 */
+.dlg-body > img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(94dvh - 5rem); margin: 0 auto; }
+@media (max-width: 600px) { .dlg-body > img { width: 44rem; max-width: none; max-height: none; } }
+
+/* ---- 넓은 화면: 왼쪽 목차 레일 + 난외 열 ---- */
+@media (min-width: 75rem) {
+  /* 시트는 남는 가로폭을 모두 쓰되 72rem 에서 멈춘다(도표 글자가 지나치게 커지지 않게). 본문 열 폭은 그대로다 */
+  :root { --sheet: min(100cqi, 72rem); }
+  body {
+    display: grid;
+    grid-template-columns: [rail-start] var(--rail) [rail-end] var(--rail-gap) [sheet-start] minmax(0, 1fr) [sheet-end];
+    padding-inline: var(--pad);
+  }
+  .doc-head { display: contents; }
+  .doc-head > h1, .subtitle, .meta, main, .doc-foot { grid-column: sheet; }
+  .doc-head > h1 { padding-top: 2.5rem; }
+  main, .doc-foot { padding-inline: 0; }
+  .toc {
+    grid-column: rail; grid-row: 1 / span 5; align-self: start;
+    position: sticky; top: var(--bar-h);
+    max-height: calc(100dvh - var(--bar-h)); overflow-y: auto;
+    margin: 0; padding: 2.75rem 0 1.5rem;
+  }
+  .toc ol { columns: auto; }
+  .toc a { padding-block: .35rem; }
+  /* 장 번호를 레일과 시트 사이 여백에 내어 건다 */
+  main.num .sec > h2::before { position: absolute; right: 100%; width: var(--rail-gap); padding-right: 1rem; margin: 0; text-align: right; }
+  /* 참고·주의: 설명하려는 문단 바로 앞 높이에서 난외 열로 나간다. 경고는 본문 흐름에 남는다.
+     뒤에 문단이 바로 이어질 때만(상자 2개 연속까지) 나간다. 장 끝이나 표·도표 앞이면 옆이 비므로 본문 열에 둔다 */
+  :is(.note-info, .note-caution):is(:has(+ :is(p, ul, ol, h3, details)), :has(+ .note + :is(p, ul, ol, h3, details))) {
+    float: right; clear: right; width: var(--gutter); margin: .3rem 0 1rem; font-size: var(--fs-sm);
+  }
+}
+
+/* ---- 좁은 화면 ---- */
+@media (max-width: 600px) {
+  :root { --fs-h1: 1.5rem; --fs-h2: 1.1875rem; }
+  .toolbar label { display: none; }
+  .figs { display: block; }
+  .figs > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: .5rem 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .figs > div:first-child { border-top: 0; }
+  .figs dt { margin: 0; }
+  .figs b { font-size: 1.625rem; }
+  .tbl-wrap { width: auto; min-width: 0; max-width: none; margin-inline: calc(-1 * var(--pad)); padding-inline: calc(var(--pad) - var(--cell-x)); }
+}
+@media (max-width: 479px) { .toolbar-id { display: none; } .toolbar { justify-content: flex-end; } }
+@media (pointer: coarse) {
+  :root { --bar-h: 3.25rem; }
+  .btn, .toolbar select, .toc a { min-height: 44px; }
+  .toc a { align-items: center; }
+}
+
+/* ---- 인쇄(A4 세로): base.css 기본에 더해 한 열로 펼치고 표 글자를 줄인다 ---- */
+@media print {
+  @page { size: A4; margin: 14mm 12mm 16mm; }
+  :root { --paper: #fff; --plate: #fff; --zebra: #F4F6F6; --code-bg: #fff; --code-fg: #000; --code-sub: #444; --code-line: #999; --code-key: #0B6E69; --code-str: #7D4E00; --code-num: #B42318; --bar-h: 0px; --pad: 0px; }
+  body { font-size: 10pt; }
+  .doc-head { padding-top: 0; }
+  .sec, .meta, .subtitle, .doc-head h1, figure, pre.code, .figs { max-width: none; }
+  .meta .status { background: #fff; color: #000; }
+  .tbl-wrap { width: auto; min-width: 0; max-width: none; margin-left: 0; overflow: visible; }
+  table { font-size: 8.5pt; }
+  th.num, td.num { white-space: normal; }
+  .sec > h2 { break-after: avoid; }
+  tbody tr:hover { background: none; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 6.2v.1"/></symbol>
+  <symbol id="i-caution" viewBox="0 0 20 20"><path d="M10 2.5 18 16.5H2Z"/><path d="M10 8v4M10 14.2v.1"/></symbol>
+  <symbol id="i-danger" viewBox="0 0 20 20"><path d="M7 2.5h6L17.5 7v6L13 17.5H7L2.5 13V7Z"/><path d="M10 6v5M10 13.7v.1"/></symbol>
+  <symbol id="i-status" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15Z" fill="currentColor"/></symbol>
+</svg>
+
+
+<div class="toolbar">
+  <span class="toolbar-id">DV-PLN-2612-01</span>
+  <button type="button" class="btn" data-print>인쇄</button>
+</div>
+
+<header class="doc-head">
+  <h1>DockVellum 하이브리드 문서·도면 공유 앱 기획서</h1>
+  <p class="subtitle">Office·2D CAD·PDF 업로드·미리보기, 스페이스 권한 제어 및 열람·다운로드 이력 추적 설계</p>
+  <dl class="meta">
+    <div><dt>문서번호</dt><dd>DV-PLN-2612-01</dd></div>
+    <div><dt>판</dt><dd>v1.2</dd></div>
+    <div><dt>작성</dt><dd>DockVellum 기획</dd></div>
+    <div><dt>일자</dt><dd>2026-12-19</dd></div>
+    <div class="status"><dt>상태</dt><dd><svg class="ic" aria-hidden="true"><use href="#i-status"/></svg>초안 확정 대기</dd></div>
+  </dl>
+  <nav class="toc" aria-labelledby="toc-t">
+    <p class="toc-title" id="toc-t">목차</p>
+    <ol>
+      <li><a href="#c1">개요 및 목표</a></li>
+      <li><a href="#c2">사용자 역할 및 권한 모델</a></li>
+      <li><a href="#c3">핵심 기능 명세</a></li>
+      <li><a href="#c4">반응형 UX 및 화면 구성</a></li>
+      <li><a href="#c5">시스템 아키텍처 및 인프라</a></li>
+      <li><a href="#c6">단계별 구현 로드맵 및 개발 원칙</a></li>
+      <li><a href="#c7">구현 전 확인 사항</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main class="num">
+
+  <section class="sec" id="c1">
+    <h2>개요 및 목표</h2>
+    <p class="lead">DockVellum은 Office 문서, 2D CAD 도면(DWG/DXF), PDF 등 다양한 업무 파일을 스페이스 단위로 업로드·미리보기·공유하고, 초대된 일반 사용자와 게스트의 열람·다운로드 활동을 로그로 확인하는 반응형 PWA 하이브리드 앱입니다.</p>
+    <p><b>단순하고 확장 가능한 구조.</b> 최신 Next.js 풀스택 프레임워크와 오픈소스 S3 호환 스토리지를 Docker 컨테이너로 묶어 외부 상용 서비스 종속을 없애며, 추후 연결 설정 변경만으로 클라우드 S3로 전환할 수 있게 설계합니다. <mark>각 구현 단계에서는 과도한 테스트와 확인된 요구 없는 선제적 복잡도 증가를 금지합니다.</mark></p>
+    <dl class="figs">
+      <div>
+        <dt>앱 형태</dt>
+        <dd><strong>PWA 반응형 웹</strong></dd>
+      </div>
+      <div>
+        <dt>문서·도면 미리보기</dt>
+        <dd><strong>자체 오픈소스 변환</strong></dd>
+      </div>
+      <div>
+        <dt>스페이스 운영 모델</dt>
+        <dd><strong>조직형 권한 통제</strong></dd>
+      </div>
+      <div>
+        <dt>파일 저장소</dt>
+        <dd><strong>S3 호환 + Docker</strong></dd>
+      </div>
+    </dl>
+    <h3>핵심 요구사항 요약</h3>
+    <ul>
+      <li><b>다양한 포맷 업로드 및 미리보기.</b> 폴더 구조를 유지한 파일·폴더 업로드와 Office, 2D CAD(DWG/DXF), PDF, 이미지의 브라우저 내 미리보기를 지원합니다.</li>
+      <li><b>스페이스 기반 세분화 권한.</b> 스페이스별로 보기, 업로드, 다운로드, 삭제 권한을 일반 사용자와 게스트에게 구분하여 부여합니다.</li>
+      <li><b>압축 다운로드 및 감사 로그.</b> 다수 파일·폴더는 압축(ZIP) 형태로 내려받을 수 있으며, 초대된 사용자의 열람·다운로드 이력을 로그로 확인합니다.</li>
+      <li><b>멀티 디바이스 반응형 접속.</b> 데스크톱, 태블릿, 스마트폰에서 별도 네이티브 앱 설치 없이 브라우저 및 홈 화면 PWA로 동일하게 사용합니다.</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="c2">
+    <h2>사용자 역할 및 권한 모델</h2>
+    <aside class="note note-info">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>참고</p>
+      <p>조직형 모델에서는 스페이스 난립을 막기 위해 스페이스 생성 권한을 시스템 관리자가 명시적으로 부여합니다.</p>
+    </aside>
+    <p><b>조직형 권한 체계.</b> 시스템 관리자(Admin)가 조직 내 일반 사용자에게 스페이스 생성 권한을 부여하며, 권한을 받은 사용자만 스페이스를 생성하고 자신이 관리하는 스페이스를 삭제할 수 있습니다. 스페이스 소유자는 해당 스페이스에 다른 일반 사용자나 게스트를 초대하고 파일·폴더 단위 작업 권한을 조합해 지정합니다.</p>
+
+    <h3>사용자 유형 구분</h3>
+    <ul>
+      <li><b>시스템 관리자(Admin).</b> 조직 계정 관리, 사용자별 스페이스 생성 권한 부여/회수, 전체 스페이스 및 감사 로그 조회 권한을 가집니다.</li>
+      <li><b>일반 사용자(Member).</b> 사내/조직 계정으로 로그인합니다. 스페이스 생성 권한이 있으면 스페이스를 만들고 삭제할 수 있으며, 초대받은 스페이스에서는 부여된 권한 범위 내에서 작업합니다.</li>
+      <li><b>게스트 사용자(Guest).</b> 별도 회원가입 없이 공유 링크로 접속해 접근 비밀번호와 본인 식별용 이메일을 입력하고 세션에 진입합니다. 부여된 스페이스 권한만 사용할 수 있으며 스페이스 생성·삭제는 불가합니다.</li>
+    </ul>
+
+    <h3>스페이스 권한 매트릭스</h3>
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 1 사용자 유형 및 스페이스 권한별 허용 작업</caption>
+        <thead>
+          <tr>
+            <th scope="col">권한 / 역할</th>
+            <th scope="col">스페이스 생성·삭제</th>
+            <th scope="col">초대·권한 관리</th>
+            <th scope="col">보기(목록·미리보기)</th>
+            <th scope="col">업로드(파일·폴더)</th>
+            <th scope="col">다운로드(단일·ZIP)</th>
+            <th scope="col">삭제(파일·폴더)</th>
+            <th scope="col">감사 로그 조회</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">시스템 관리자</th>
+            <td>허용</td>
+            <td>전체 허용</td>
+            <td>허용</td>
+            <td>허용</td>
+            <td>허용</td>
+            <td>허용</td>
+            <td>전체 허용</td>
+          </tr>
+          <tr>
+            <th scope="row">스페이스 소유자(생성 권한 보유)</th>
+            <td>본인 스페이스 허용</td>
+            <td>해당 스페이스 허용</td>
+            <td>허용</td>
+            <td>허용</td>
+            <td>허용</td>
+            <td>허용</td>
+            <td>해당 스페이스 허용</td>
+          </tr>
+          <tr>
+            <th scope="row">초대된 일반 사용자</th>
+            <td>권한 부여 시에만</td>
+            <td>불가</td>
+            <td>권한에 따름</td>
+            <td>권한에 따름</td>
+            <td>권한에 따름</td>
+            <td>권한에 따름</td>
+            <td>불가</td>
+          </tr>
+          <tr>
+            <th scope="row">초대된 게스트 사용자</th>
+            <td>불가</td>
+            <td>불가</td>
+            <td>권한에 따름</td>
+            <td>권한에 따름</td>
+            <td>권한에 따름</td>
+            <td>권한에 따름</td>
+            <td>불가</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>게스트 초대 및 접근 흐름</h3>
+    <aside class="note note-caution">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-caution"/></svg>주의</p>
+      <p>게스트 접근 비밀번호는 평문으로 저장하지 않고 단방향 해시(Argon2/bcrypt)로 저장하며, 링크별 만료일과 즉시 폐기 기능을 제공합니다.</p>
+    </aside>
+    <p><b>공유 링크 기반 경량 인증.</b> 스페이스 소유자가 게스트 초대를 생성하면 고유 토큰이 포함된 공유 링크와 접근 비밀번호가 발급됩니다. 게스트는 링크로 접속해 비밀번호와 본인 이메일을 입력한 뒤 허가된 권한 범위 내에서 파일을 열람·다운로드·업로드·삭제하며, 모든 주요 행위는 입력한 이메일과 함께 로그에 기록됩니다.</p>
+    <figure>
+      <svg class="chart" viewBox="0 0 880 156" role="img" aria-labelledby="cap1">
+        <rect class="fr b" x="8" y="20" width="152" height="58" rx="4"/>
+        <text class="bd" x="84" y="45" text-anchor="middle">초대 링크 생성</text>
+        <text class="dim sm" x="84" y="63" text-anchor="middle">권한·비밀번호·만료일</text>
+        <line class="ln" x1="160" y1="49" x2="184" y2="49"/><path class="ah" d="M184 44 192 49 184 54Z"/>
+
+        <rect class="fr f" x="192" y="20" width="144" height="58" rx="4"/>
+        <text class="bd" x="264" y="45" text-anchor="middle">게스트 링크 접속</text>
+        <text class="dim sm" x="264" y="63" text-anchor="middle">비밀번호 + 이메일 입력</text>
+        <line class="ln" x1="336" y1="49" x2="360" y2="49"/><path class="ah" d="M360 44 368 49 360 54Z"/>
+
+        <rect class="fr a" x="368" y="20" width="148" height="58" rx="4"/><rect class="hot" x="368" y="20" width="148" height="58" rx="4"/>
+        <text class="bd" x="442" y="45" text-anchor="middle">검증 및 세션 발급</text>
+        <text class="dim sm" x="442" y="63" text-anchor="middle">해시 검증·만료 확인</text>
+        <line class="ln" x1="516" y1="49" x2="540" y2="49"/><path class="ah" d="M540 44 548 49 540 54Z"/>
+
+        <rect class="fr c" x="548" y="20" width="144" height="58" rx="4"/>
+        <text class="bd" x="620" y="45" text-anchor="middle">파일 열람·작업</text>
+        <text class="dim sm" x="620" y="63" text-anchor="middle">부여된 권한만 허용</text>
+        <line class="ln" x1="692" y1="49" x2="716" y2="49"/><path class="ah" d="M716 44 724 49 716 54Z"/>
+
+        <rect class="pri" x="724" y="20" width="148" height="58" rx="4"/>
+        <text class="pri-t bd" x="798" y="45" text-anchor="middle">감사 로그 기록</text>
+        <text class="pri-t sm" x="798" y="63" text-anchor="middle">이메일·행위·IP·시각</text>
+
+        <path class="ln" d="M442 78V108H264V86"/><path class="ah" d="M259 86 264 78 269 86Z"/>
+        <text class="dim sm" x="353" y="122" text-anchor="middle">비밀번호 불일치·만료 시 차단</text>
+
+        <rect class="fr b" x="500" y="132" width="12" height="12" rx="2"/><text class="sm" x="518" y="142">소유자 조작</text>
+        <rect class="fr f" x="604" y="132" width="12" height="12" rx="2"/><text class="sm" x="622" y="142">게스트 입력</text>
+        <rect class="fr a" x="708" y="132" width="12" height="12" rx="2"/><text class="sm" x="726" y="142">서버 검증</text>
+        <rect class="fr c" x="796" y="132" width="12" height="12" rx="2"/><text class="sm" x="814" y="142">권한 실행</text>
+      </svg>
+      <figcaption>
+        <p id="cap1">그림 1 게스트 공유 링크 인증 및 감사 로그 기록 흐름</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section class="sec" id="c3">
+    <h2>핵심 기능 명세</h2>
+
+    <h3>파일 및 폴더 업로드·관리</h3>
+    <ul>
+      <li><b>폴더 트리 유지 업로드.</b> 단일·다중 파일뿐 아니라 브라우저의 폴더 선택 및 드래그 앤 드롭(<code>webkitRelativePath</code> 등)으로 하위 폴더 계층을 그대로 스페이스에 생성합니다.</li>
+      <li><b>대용량 안정 전송.</b> S3 호환 스토리지의 Presigned URL 또는 멀티파트 업로드를 활용해 애플리케이션 서버 메모리 부담 없이 업로드합니다.</li>
+      <li><b>권한 기반 삭제.</b> 삭제 권한이 있는 사용자는 단일 파일, 다중 선택 항목, 하위 포함 폴더를 삭제할 수 있으며 스토리지 객체와 DB 메타데이터를 함께 정리합니다.</li>
+    </ul>
+
+    <h3>지원 문서 포맷 및 자체 미리보기 파이프라인</h3>
+    <aside class="note note-info">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>참고</p>
+      <p>미리보기 산출물(PDF/SVG/썸네일)은 원본과 별도의 캐시 프리픽스에 저장해 재열람 시 변환을 반복하지 않습니다.</p>
+    </aside>
+    <p><b>오픈소스 기반 자체 변환.</b> 외부 상용 뷰어 API에 의존하지 않고, 서버 컨테이너 내 오픈소스 변환기를 통해 업로드된 Office 문서와 2D CAD 도면을 브라우저 표준 포맷(PDF/SVG)으로 변환합니다. 변환 중에는 진행 상태를 표시하고, 변환 실패 시에도 원본 다운로드(다운로드 권한 보유 시)는 정상 동작합니다.</p>
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 2 파일 포맷별 미리보기 변환 및 렌더링 방식</caption>
+        <thead>
+          <tr>
+            <th scope="col">분류</th>
+            <th scope="col">대상 확장자</th>
+            <th scope="col">서버 변환 방식</th>
+            <th scope="col">클라이언트 뷰어</th>
+            <th scope="col">비고</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">PDF</th>
+            <td>.pdf</td>
+            <td>변환 불필요(원본 사용)</td>
+            <td>PDF.js 인라인 뷰어</td>
+            <td>페이지 이동·확대/축소·텍스트 검색</td>
+          </tr>
+          <tr>
+            <th scope="row">Office 문서</th>
+            <td>.docx, .xlsx, .pptx, .doc, .xls, .ppt, .odt, .csv</td>
+            <td>LibreOffice Headless → PDF</td>
+            <td>PDF.js 인라인 뷰어</td>
+            <td>한글·영문 오픈소스 폰트(Noto Sans KR 등) 컨테이너 내장</td>
+          </tr>
+          <tr>
+            <th scope="row">2D CAD 도면</th>
+            <td>.dxf, .dwg</td>
+            <td>DWG→DXF(LibreDWG 등) → SVG/PDF(ezdxf/QCAD CLI)</td>
+            <td>SVG 팬/줌 뷰어 또는 PDF.js</td>
+            <td>2D 도면 우선 지원, 확대·이동·초기화 제어</td>
+          </tr>
+          <tr>
+            <th scope="row">이미지·텍스트</th>
+            <td>.png, .jpg, .webp, .svg, .txt, .md, .json</td>
+            <td>변환 불필요(원본 사용)</td>
+            <td>브라우저 네이티브 뷰어</td>
+            <td>SVG는 XSS 방지를 위해 샌드박스/이미지 태그로 격리</td>
+          </tr>
+          <tr>
+            <th scope="row">기타 바이너리</th>
+            <td>.zip, 실행 파일, 미지원 포맷</td>
+            <td>미지원</td>
+            <td>파일 메타정보 카드 표시</td>
+            <td>다운로드 권한이 있으면 즉시 다운로드 버튼 제공</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>단일 및 다중 압축 다운로드</h3>
+    <p><b>스트리밍 ZIP 생성.</b> 단일 파일은 권한 검증 후 단기 만료 Presigned URL 또는 스트림 프록시로 내려받습니다. 다수의 파일이나 폴더를 선택해 다운로드할 때는 서버가 S3 호환 스토리지에서 객체를 순차 스트리밍하며 ZIP 아카이브를 즉시 생성해 응답함으로써 디스크 임시 파일 누적과 메모리 급증을 방지합니다.</p>
+
+    <h3>열람·다운로드 감사 로그</h3>
+    <p><b>모든 접근의 추적 가능성.</b> 초대된 일반 사용자와 게스트가 파일을 미리보기 열람하거나 다운로드(단일·압축 포함)할 때마다 감사 로그가 자동 기록됩니다. 업로드·삭제·게스트 입장 이벤트도 같은 스키마로 기록해 스페이스 소유자와 관리자가 기간, 행위 유형, 사용자(또는 게스트 이메일), 파일명으로 필터링해 확인할 수 있습니다.</p>
+    <ul>
+      <li><b>기록 항목.</b> 발생 시각(UTC 저장, 로컬 표시), 스페이스 ID, 행위 유형(<code>PREVIEW</code>, <code>DOWNLOAD_FILE</code>, <code>DOWNLOAD_ZIP</code>, <code>UPLOAD</code>, <code>DELETE</code>, <code>GUEST_ENTER</code>), 행위자 구분(일반/게스트), 사용자 ID 또는 게스트 입력 이메일, 대상 파일·폴더 경로, 클라이언트 IP 및 User-Agent.</li>
+      <li><b>중복 노이즈 억제.</b> 미리보기 페이지 넘김마다 로그가 과도하게 쌓이지 않도록 파일 열람 세션 진입 시점 기준으로 1건 기록합니다.</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="c4">
+    <h2>반응형 UX 및 화면 구성</h2>
+    <p><b>단일 코드베이스 반응형 PWA.</b> Next.js 반응형 레이아웃과 Web App Manifest를 적용해 데스크톱, 태블릿, 스마트폰 모두에서 동일한 기능을 제공합니다. 모바일 브라우저에서 홈 화면에 추가하면 주소창 없는 앱 형태로 실행할 수 있으며, 터치 조작에 맞춘 하단 액션 시트와 핀치 줌 미리보기를 지원합니다.</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 3 화면 크기별 레이아웃 대응 전략</caption>
+        <thead>
+          <tr>
+            <th scope="col">기기 구분</th>
+            <th scope="col">기준 폭</th>
+            <th scope="col">탐색 및 목록 구조</th>
+            <th scope="col">미리보기 및 주요 동작</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">데스크톱</th>
+            <td>1024px 이상</td>
+            <td>좌측 스페이스 사이드바 + 중앙 테이블형 파일 목록</td>
+            <td>우측 분할 또는 모달 뷰어, 드래그 앤 드롭 폴더 업로드</td>
+          </tr>
+          <tr>
+            <th scope="row">태블릿</th>
+            <td>768px ~ 1023px</td>
+            <td>접이식 사이드바 + 2단 카드/리스트 전환</td>
+            <td>전체 화면 모달 뷰어, 상단 일괄 선택 툴바</td>
+          </tr>
+          <tr>
+            <th scope="row">스마트폰</th>
+            <td>767px 이하</td>
+            <td>드로어 메뉴 + 단일 열 카드 목록 + 하단 플로팅 업로드</td>
+            <td>전체 화면 핀치 줌 뷰어, 롱프레스/체크박스 다중 선택 후 하단 액션 시트</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>핵심 화면별 와이어프레임</h3>
+    <p><b>구현 기준 화면 8종.</b> 실제 기능 구현에 필요한 주요 화면과 데스크톱·태블릿·스마트폰 반응형 전환 구조를 와이어프레임으로 정리했습니다. 각 화면의 번호 표지(①~③)는 권한 제어, 업로드·압축 다운로드, 미리보기, 감사 로그 및 브레이크포인트 전환 지점을 나타냅니다.</p>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 248" role="img" aria-labelledby="cap2">
+        <!-- 좌측: 스페이스 목록 화면 -->
+        <rect class="fr" x="0" y="0" width="428" height="248" rx="6"/>
+        <rect class="pn" x="0" y="0" width="428" height="34"/>
+        <text class="bd sm" x="14" y="21">DockVellum · 내 스페이스</text>
+        <rect class="tag-on" x="336" y="8" width="78" height="18" rx="9"/><text class="inv sm" x="375" y="20" text-anchor="middle">생성 권한 있음</text>
+
+        <text class="dim sm" x="14" y="56">참여 중인 스페이스 (3)</text>
+        <rect class="pri" x="316" y="42" width="98" height="24" rx="4"/><text class="pri-t sm" x="365" y="58" text-anchor="middle">+ 새 스페이스</text>
+        <circle class="no" cx="316" cy="42" r="9"/><text class="no-t" x="316" y="46">1</text>
+
+        <rect class="pn" x="14" y="76" width="400" height="44" rx="4"/>
+        <text class="bd sm" x="26" y="95">프로젝트 A 도면 스페이스</text>
+        <text class="dim sm" x="26" y="111">소유자 · 파일 24개 · 게스트 링크 2개 활성</text>
+        <rect class="ghost" x="352" y="86" width="52" height="24" rx="4"/><text class="sm" x="378" y="102" text-anchor="middle">삭제</text>
+
+        <rect class="fr" x="14" y="128" width="400" height="44" rx="4"/>
+        <text class="bd sm" x="26" y="147">협력사 시방서 공유</text>
+        <text class="dim sm" x="26" y="163">초대됨(일반) · 권한: 보기 / 다운로드</text>
+
+        <rect class="fr" x="14" y="180" width="400" height="44" rx="4"/>
+        <text class="bd sm" x="26" y="199">설비 점검 자료실</text>
+        <text class="dim sm" x="26" y="215">초대됨(일반) · 권한: 보기 / 업로드 / 다운로드</text>
+
+        <!-- 우측: 관리자 스페이스 생성 권한 관리 -->
+        <rect class="fr" x="452" y="0" width="428" height="248" rx="6"/>
+        <rect class="pn" x="452" y="0" width="428" height="34"/>
+        <text class="bd sm" x="466" y="21">시스템 관리자 · 조직 사용자 권한</text>
+        <rect class="tag" x="802" y="8" width="64" height="18" rx="9"/><text class="dim sm" x="834" y="20" text-anchor="middle">Admin</text>
+
+        <text class="dim sm" x="466" y="58">사용자</text>
+        <text class="dim sm" x="632" y="58">역할</text>
+        <text class="dim sm" x="742" y="58">스페이스 생성·삭제</text>
+        <line class="ln" x1="466" y1="68" x2="866" y2="68"/>
+
+        <text class="bd sm" x="466" y="92">김설계 (kim@org.co)</text>
+        <text class="dim sm" x="632" y="92">일반 사용자</text>
+        <rect class="hot" x="742" y="76" width="116" height="24" rx="4"/>
+        <rect class="tag-on" x="752" y="80" width="44" height="16" rx="8"/><text class="inv sm" x="774" y="92" text-anchor="middle">허용</text>
+        <text class="dim sm" x="806" y="92">회수</text>
+        <circle class="no" cx="742" cy="76" r="9"/><text class="no-t" x="742" y="80">2</text>
+        <line class="ln" x1="466" y1="110" x2="866" y2="110"/>
+
+        <text class="sm" x="466" y="134">이현장 (lee@org.co)</text>
+        <text class="dim sm" x="632" y="134">일반 사용자</text>
+        <rect class="tag" x="752" y="122" width="52" height="16" rx="8"/><text class="dim sm" x="778" y="134" text-anchor="middle">미허용</text>
+        <line class="ln" x1="466" y1="152" x2="866" y2="152"/>
+
+        <text class="sm" x="466" y="176">박관리 (admin@org.co)</text>
+        <text class="dim sm" x="632" y="176">관리자</text>
+        <rect class="tag-on" x="752" y="164" width="52" height="16" rx="8"/><text class="inv sm" x="778" y="176" text-anchor="middle">기본 허용</text>
+        <line class="ln" x1="466" y1="194" x2="866" y2="194"/>
+
+        <text class="dim sm" x="466" y="222">※ 스페이스 생성 권한이 없는 사용자는 새 스페이스 버튼이 비표시됩니다.</text>
+      </svg>
+      <figcaption>
+        <p id="cap2">그림 2 [와이어프레임 1] 스페이스 목록 및 관리자 권한 제어 (① 생성 권한 보유자 전용 생성 버튼 ② 관리자 스페이스 생성 권한 토글)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 264" role="img" aria-labelledby="cap3">
+        <rect class="fr" x="0" y="0" width="880" height="264" rx="6"/>
+        <rect class="pn" x="0" y="0" width="880" height="36"/>
+        <text class="bd" x="16" y="23">DockVellum / 프로젝트 A 도면 스페이스</text>
+        <rect class="tag-on" x="620" y="9" width="76" height="18" rx="9"/><text class="inv sm" x="658" y="22" text-anchor="middle">파일</text>
+        <rect class="tag" x="704" y="9" width="76" height="18" rx="9"/><text class="dim sm" x="742" y="22" text-anchor="middle">권한·초대</text>
+        <rect class="tag" x="788" y="9" width="76" height="18" rx="9"/><text class="dim sm" x="826" y="22" text-anchor="middle">열람 로그</text>
+
+        <!-- 좌측 스페이스 목록 -->
+        <line class="ln" x1="168" y1="36" x2="168" y2="264"/>
+        <text class="dim sm" x="16" y="58">내 스페이스</text>
+        <rect class="pn" x="12" y="68" width="144" height="26" rx="4"/>
+        <text class="bd sm" x="22" y="85">프로젝트 A 도면</text>
+        <rect class="sk" x="16" y="106" width="112" height="8" rx="2"/>
+        <rect class="sk" x="16" y="126" width="96" height="8" rx="2"/>
+        <rect class="ghost" x="16" y="222" width="136" height="28" rx="4"/>
+        <text class="sm" x="84" y="240" text-anchor="middle">+ 새 스페이스</text>
+
+        <!-- 중앙 파일 목록 -->
+        <text class="dim sm" x="184" y="58">홈 &gt; 01_건축도면</text>
+        <rect class="pri" x="352" y="44" width="84" height="24" rx="4"/><text class="pri-t sm" x="394" y="60" text-anchor="middle">파일·폴더 업로드</text>
+        <circle class="no" cx="352" cy="44" r="9"/><text class="no-t" x="352" y="48">1</text>
+        <rect class="ghost" x="444" y="44" width="94" height="24" rx="4"/><text class="sm" x="491" y="60" text-anchor="middle">ZIP 다운로드(2)</text>
+        <circle class="no" cx="444" cy="44" r="9"/><text class="no-t" x="444" y="48">2</text>
+        <rect class="ghost" x="546" y="44" width="56" height="24" rx="4"/><text class="sm" x="574" y="60" text-anchor="middle">삭제</text>
+
+        <line class="ln" x1="184" y1="80" x2="602" y2="80"/>
+        <line class="ln" x1="184" y1="116" x2="602" y2="116"/>
+        <line class="ln" x1="184" y1="152" x2="602" y2="152"/>
+        <line class="ln" x1="184" y1="188" x2="602" y2="188"/>
+
+        <rect class="tag-on" x="188" y="92" width="12" height="12" rx="2"/>
+        <text class="sm" x="208" y="102">[폴더] 2026_실시설계</text><text class="dim sm" x="540" y="102">폴더</text>
+        <rect class="hot" x="184" y="119" width="418" height="30" rx="4"/>
+        <rect class="tag-on" x="188" y="128" width="12" height="12" rx="2"/>
+        <text class="bd sm" x="208" y="138">[CAD] A-101_평면도.dwg</text><text class="dim sm" x="528" y="138">변환 완료</text>
+        <circle class="no" cx="184" cy="119" r="9"/><text class="no-t" x="184" y="123">3</text>
+        <rect class="fr" x="188" y="164" width="12" height="12" rx="2"/>
+        <text class="sm" x="208" y="174">[Office] 공정표_v2.xlsx</text><text class="dim sm" x="528" y="174">변환 완료</text>
+        <rect class="fr" x="188" y="200" width="12" height="12" rx="2"/>
+        <text class="sm" x="208" y="210">[PDF] 시방서_최종.pdf</text><text class="dim sm" x="528" y="210">즉시 열람</text>
+
+        <text class="dim sm" x="184" y="246">드래그 앤 드롭으로 파일 또는 폴더 전체를 이 영역에 올려 업로드</text>
+
+        <!-- 우측 미리보기 패널 -->
+        <line class="ln" x1="618" y1="36" x2="618" y2="264"/>
+        <text class="bd sm" x="634" y="58">빠른 미리보기: A-101_평면도.dwg</text>
+        <rect class="pn" x="634" y="70" width="230" height="138" rx="4"/>
+        <text class="dim sm" x="749" y="134" text-anchor="middle">SVG/PDF 2D 도면 미리보기</text>
+        <text class="dim sm" x="749" y="152" text-anchor="middle">(클릭 시 전체 화면 뷰어)</text>
+        <rect class="ghost" x="634" y="222" width="110" height="28" rx="4"/><text class="sm" x="689" y="240" text-anchor="middle">원본 다운로드</text>
+        <rect class="ghost" x="754" y="222" width="110" height="28" rx="4"/><text class="sm" x="809" y="240" text-anchor="middle">전체 화면</text>
+      </svg>
+      <figcaption>
+        <p id="cap3">그림 3 [와이어프레임 2] 스페이스 파일 탐색기·업로드·압축 다운로드 (① 폴더 트리 업로드 ② 다중 선택 ZIP 다운로드 ③ 파일 선택 및 미리보기)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 256" role="img" aria-labelledby="cap4">
+        <rect class="fr" x="0" y="0" width="880" height="256" rx="6"/>
+        <!-- 상단 뷰어 툴바 -->
+        <rect class="pn" x="0" y="0" width="880" height="40"/>
+        <text class="bd sm" x="16" y="24">A-101_평면도.dwg</text>
+        <rect class="tag-on" x="148" y="11" width="58" height="18" rx="9"/><text class="inv sm" x="177" y="23" text-anchor="middle">2D CAD</text>
+        <rect class="tag" x="214" y="11" width="76" height="18" rx="9"/><text class="dim sm" x="252" y="23" text-anchor="middle">SVG 변환됨</text>
+
+        <!-- 중앙 확대/축소/페이지 제어 -->
+        <rect class="ghost" x="344" y="8" width="30" height="24" rx="4"/><text class="sm" x="359" y="24" text-anchor="middle">-</text>
+        <text class="bd sm" x="394" y="24" text-anchor="middle">125%</text>
+        <rect class="ghost" x="414" y="8" width="30" height="24" rx="4"/><text class="sm" x="429" y="24" text-anchor="middle">+</text>
+        <rect class="ghost" x="452" y="8" width="60" height="24" rx="4"/><text class="sm" x="482" y="24" text-anchor="middle">화면 맞춤</text>
+        <circle class="no" cx="344" cy="8" r="9"/><text class="no-t" x="344" y="12">1</text>
+
+        <!-- 우측 다운로드/닫기 -->
+        <rect class="pri" x="700" y="8" width="96" height="24" rx="4"/><text class="pri-t sm" x="748" y="24" text-anchor="middle">원본 다운로드</text>
+        <circle class="no" cx="700" cy="8" r="9"/><text class="no-t" x="700" y="12">2</text>
+        <rect class="ghost" x="804" y="8" width="60" height="24" rx="4"/><text class="sm" x="834" y="24" text-anchor="middle">닫기</text>
+
+        <!-- 뷰어 본문 캔버스 -->
+        <rect class="pn" x="16" y="52" width="644" height="190" rx="4"/>
+        <!-- 도면 외곽선 모사 -->
+        <rect class="fr" x="68" y="72" width="540" height="150" rx="2"/>
+        <line class="ln" x1="68" y1="146" x2="608" y2="146"/>
+        <line class="ln" x1="256" y1="72" x2="256" y2="222"/>
+        <line class="ln" x1="448" y1="72" x2="448" y2="146"/>
+        <text class="dim sm" x="338" y="138" text-anchor="middle">2D 도면 / PDF / Office 변환 페이지 렌더링 영역</text>
+        <text class="dim sm" x="338" y="168" text-anchor="middle">(마우스 드래그 팬 이동 · 휠 확대/축소 · 모바일 핀치 줌)</text>
+
+        <!-- 우측 메타정보 사이드바 -->
+        <rect class="fr" x="676" y="52" width="188" height="190" rx="4"/>
+        <text class="bd sm" x="690" y="74">파일 정보</text>
+        <line class="ln" x1="690" y1="84" x2="850" y2="84"/>
+        <text class="dim sm" x="690" y="104">크기: 4.8 MB</text>
+        <text class="dim sm" x="690" y="124">업로더: 김설계</text>
+        <text class="dim sm" x="690" y="144">경로: /01_건축도면</text>
+        <rect class="hot" x="688" y="164" width="164" height="64" rx="4"/>
+        <text class="bd sm" x="698" y="184">감사 로그 자동 기록</text>
+        <text class="dim sm" x="698" y="202">열람 진입 시 PREVIEW</text>
+        <text class="dim sm" x="698" y="218">1건이 자동 기록됩니다.</text>
+        <circle class="no" cx="688" cy="164" r="9"/><text class="no-t" x="688" y="168">3</text>
+      </svg>
+      <figcaption>
+        <p id="cap4">그림 4 [와이어프레임 3] 문서·2D CAD 전체 화면 미리보기 뷰어 (① 줌·맞춤·페이지 제어 ② 다운로드 권한 보유 시에만 노출 ③ 열람 로그 자동 기록)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 272" role="img" aria-labelledby="cap5">
+        <!-- 좌측: 소유자 권한·초대 관리 화면 -->
+        <rect class="fr" x="0" y="0" width="520" height="272" rx="6"/>
+        <rect class="pn" x="0" y="0" width="520" height="34"/>
+        <text class="bd sm" x="14" y="21">프로젝트 A 도면 · 권한 및 초대 관리</text>
+        <rect class="tag-on" x="348" y="8" width="76" height="18" rx="9"/><text class="inv sm" x="386" y="20" text-anchor="middle">게스트 링크</text>
+        <rect class="tag" x="430" y="8" width="76" height="18" rx="9"/><text class="dim sm" x="468" y="20" text-anchor="middle">일반 사용자</text>
+
+        <text class="bd sm" x="14" y="56">새 게스트 공유 링크 발급</text>
+        <rect class="hot" x="14" y="66" width="492" height="92" rx="4"/>
+        <text class="dim sm" x="26" y="86">부여 권한:</text>
+        <rect class="tag-on" x="92" y="74" width="48" height="18" rx="9"/><text class="inv sm" x="116" y="86" text-anchor="middle">✓ 보기</text>
+        <rect class="tag" x="148" y="74" width="56" height="18" rx="9"/><text class="dim sm" x="176" y="86" text-anchor="middle">업로드</text>
+        <rect class="tag-on" x="212" y="74" width="66" height="18" rx="9"/><text class="inv sm" x="245" y="86" text-anchor="middle">✓ 다운로드</text>
+        <rect class="tag" x="286" y="74" width="48" height="18" rx="9"/><text class="dim sm" x="310" y="86" text-anchor="middle">삭제</text>
+        <circle class="no" cx="92" cy="74" r="9"/><text class="no-t" x="92" y="78">1</text>
+
+        <text class="dim sm" x="26" y="114">접근 비밀번호:</text>
+        <rect class="pn" x="112" y="100" width="140" height="22" rx="4"/><text class="sm" x="122" y="115">••••••••</text>
+        <text class="dim sm" x="266" y="114">만료일:</text>
+        <rect class="pn" x="310" y="100" width="100" height="22" rx="4"/><text class="sm" x="320" y="115">2027-01-15</text>
+        <rect class="pri" x="420" y="100" width="76" height="22" rx="4"/><text class="pri-t sm" x="458" y="115" text-anchor="middle">링크 생성</text>
+
+        <text class="dim sm" x="26" y="146">※ 일반 사용자 탭에서는 조직 계정을 검색해 동일한 4종 권한으로 초대합니다.</text>
+
+        <text class="bd sm" x="14" y="180">활성 게스트 링크 목록</text>
+        <line class="ln" x1="14" y1="190" x2="506" y2="190"/>
+        <text class="sm" x="14" y="212">/g/8f92a... · 보기/다운로드 · ~2027-01-15</text>
+        <rect class="ghost" x="372" y="198" width="64" height="22" rx="4"/><text class="sm" x="404" y="213" text-anchor="middle">링크 복사</text>
+        <rect class="ghost" x="444" y="198" width="62" height="22" rx="4"/><text class="sm" x="475" y="213" text-anchor="middle">즉시 폐기</text>
+        <line class="ln" x1="14" y1="228" x2="506" y2="228"/>
+        <text class="dim sm" x="14" y="250">/g/3c11b... · 보기 전용 · 만료됨(차단)</text>
+
+        <!-- 우측: 게스트 링크 진입 인증 화면 -->
+        <rect class="fr" x="544" y="0" width="336" height="272" rx="6"/>
+        <rect class="pn" x="544" y="0" width="336" height="34"/>
+        <text class="bd sm" x="558" y="21">게스트 공유 링크 접속 화면</text>
+
+        <text class="bd" x="712" y="68" text-anchor="middle">프로젝트 A 도면 스페이스</text>
+        <text class="dim sm" x="712" y="86" text-anchor="middle">공유받은 비밀번호와 본인 이메일을 입력하세요</text>
+
+        <text class="sm" x="576" y="116">이메일 (열람·다운로드 로그 기록용)</text>
+        <rect class="hot" x="576" y="124" width="272" height="28" rx="4"/>
+        <text class="dim sm" x="586" y="142">partner@vendor.co.kr</text>
+        <circle class="no" cx="576" cy="124" r="9"/><text class="no-t" x="576" y="128">2</text>
+
+        <text class="sm" x="576" y="174">접근 비밀번호</text>
+        <rect class="pn" x="576" y="182" width="272" height="28" rx="4"/>
+        <text class="dim sm" x="586" y="200">••••••••</text>
+
+        <rect class="pri" x="576" y="224" width="272" height="32" rx="4"/>
+        <text class="pri-t bd sm" x="712" y="244" text-anchor="middle">스페이스 입장하기</text>
+        <circle class="no" cx="576" cy="224" r="9"/><text class="no-t" x="576" y="228">3</text>
+      </svg>
+      <figcaption>
+        <p id="cap5">그림 5 [와이어프레임 4] 권한·초대 관리 및 게스트 진입 화면 (① 4종 권한 조합 설정 ② 게스트 식별 이메일 입력 ③ 비밀번호 검증 후 세션 입장)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 236" role="img" aria-labelledby="cap6">
+        <rect class="fr" x="0" y="0" width="880" height="236" rx="6"/>
+        <rect class="pn" x="0" y="0" width="880" height="36"/>
+        <text class="bd" x="16" y="23">DockVellum / 프로젝트 A 도면 스페이스</text>
+        <rect class="tag" x="620" y="9" width="76" height="18" rx="9"/><text class="dim sm" x="658" y="22" text-anchor="middle">파일</text>
+        <rect class="tag" x="704" y="9" width="76" height="18" rx="9"/><text class="dim sm" x="742" y="22" text-anchor="middle">권한·초대</text>
+        <rect class="tag-on" x="788" y="9" width="76" height="18" rx="9"/><text class="inv sm" x="826" y="22" text-anchor="middle">열람 로그</text>
+
+        <!-- 필터 바 -->
+        <rect class="pn" x="16" y="48" width="150" height="26" rx="4"/><text class="dim sm" x="26" y="65">기간: 최근 7일 ▾</text>
+        <rect class="pn" x="176" y="48" width="144" height="26" rx="4"/><text class="dim sm" x="186" y="65">행위: 열람·다운로드 ▾</text>
+        <rect class="pn" x="330" y="48" width="128" height="26" rx="4"/><text class="dim sm" x="340" y="65">구분: 전체(일반/게스트)</text>
+        <rect class="pn" x="468" y="48" width="236" height="26" rx="4"/><text class="dim sm" x="478" y="65">이메일 또는 파일명 검색...</text>
+        <rect class="pri" x="714" y="48" width="68" height="26" rx="4"/><text class="pri-t sm" x="748" y="65" text-anchor="middle">조회</text>
+        <circle class="no" cx="176" cy="48" r="9"/><text class="no-t" x="176" y="52">1</text>
+
+        <!-- 테이블 헤더 -->
+        <line class="ln" x1="16" y1="88" x2="864" y2="88"/>
+        <text class="bd sm" x="24" y="106">발생 시각</text>
+        <text class="bd sm" x="164" y="106">구분</text>
+        <text class="bd sm" x="234" y="106">행위자(이메일)</text>
+        <text class="bd sm" x="412" y="106">행위</text>
+        <text class="bd sm" x="526" y="106">대상 파일 / 폴더</text>
+        <text class="bd sm" x="760" y="106">접속 IP</text>
+        <line class="ln" x1="16" y1="116" x2="864" y2="116"/>
+
+        <!-- 행 1 -->
+        <rect class="hot" x="16" y="120" width="848" height="28" rx="4"/>
+        <text class="sm" x="24" y="138">2026-12-19 14:22:08</text>
+        <rect class="tag-on" x="164" y="125" width="46" height="16" rx="8"/><text class="inv sm" x="187" y="137" text-anchor="middle">게스트</text>
+        <text class="bd sm" x="234" y="138">partner@vendor.co.kr</text>
+        <text class="bd sm" x="412" y="138">DOWNLOAD_ZIP</text>
+        <text class="sm" x="526" y="138">/01_건축도면 외 2건</text>
+        <text class="dim sm" x="760" y="138">203.0.113.42</text>
+        <circle class="no" cx="164" cy="120" r="9"/><text class="no-t" x="164" y="124">2</text>
+
+        <!-- 행 2 -->
+        <line class="ln" x1="16" y1="154" x2="864" y2="154"/>
+        <text class="sm" x="24" y="174">2026-12-19 14:20:51</text>
+        <rect class="tag-on" x="164" y="161" width="46" height="16" rx="8"/><text class="inv sm" x="187" y="173" text-anchor="middle">게스트</text>
+        <text class="sm" x="234" y="174">partner@vendor.co.kr</text>
+        <text class="sm" x="412" y="174">PREVIEW</text>
+        <text class="sm" x="526" y="174">/01_건축도면/A-101_평면도.dwg</text>
+        <text class="dim sm" x="760" y="174">203.0.113.42</text>
+
+        <!-- 행 3 -->
+        <line class="ln" x1="16" y1="190" x2="864" y2="190"/>
+        <text class="sm" x="24" y="210">2026-12-19 11:05:19</text>
+        <rect class="tag" x="164" y="197" width="46" height="16" rx="8"/><text class="dim sm" x="187" y="209" text-anchor="middle">일반</text>
+        <text class="sm" x="234" y="210">lee@org.co</text>
+        <text class="sm" x="412" y="210">DOWNLOAD_FILE</text>
+        <text class="sm" x="526" y="210">/시방서_최종.pdf</text>
+        <text class="dim sm" x="760" y="210">198.51.100.14</text>
+      </svg>
+      <figcaption>
+        <p id="cap6">그림 6 [와이어프레임 5] 열람·다운로드 감사 로그 조회 화면 (① 기간·행위·사용자 필터 ② 게스트 입력 이메일·ZIP 다운로드·IP 추적)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 300" role="img" aria-labelledby="cap7">
+        <!-- 모바일 1: 파일 목록 -->
+        <rect class="fr" x="20" y="8" width="248" height="284" rx="12"/>
+        <rect class="pn" x="20" y="8" width="248" height="36" rx="12"/>
+        <text class="bd sm" x="34" y="30">☰ 프로젝트 A 도면</text>
+        <rect class="tag" x="214" y="17" width="42" height="18" rx="9"/><text class="dim sm" x="235" y="29" text-anchor="middle">선택</text>
+
+        <text class="dim sm" x="34" y="62">홈 &gt; 01_건축도면</text>
+        <rect class="pn" x="32" y="72" width="224" height="44" rx="4"/>
+        <text class="bd sm" x="44" y="90">[폴더] 2026_실시설계</text>
+        <text class="dim sm" x="44" y="106">항목 12개</text>
+
+        <rect class="fr" x="32" y="124" width="224" height="44" rx="4"/>
+        <text class="bd sm" x="44" y="142">[CAD] A-101_평면도.dwg</text>
+        <text class="dim sm" x="44" y="158">4.8 MB · 미리보기 가능</text>
+
+        <rect class="fr" x="32" y="176" width="224" height="44" rx="4"/>
+        <text class="bd sm" x="44" y="194">[PDF] 시방서_최종.pdf</text>
+        <text class="dim sm" x="44" y="210">2.1 MB · 즉시 열람</text>
+
+        <rect class="pri" x="158" y="244" width="98" height="32" rx="16"/><text class="pri-t bd sm" x="207" y="264" text-anchor="middle">+ 업로드</text>
+        <circle class="no" cx="158" cy="244" r="9"/><text class="no-t" x="158" y="248">1</text>
+
+        <!-- 화살표 1->2 -->
+        <line class="ln" x1="268" y1="150" x2="306" y2="150"/><path class="ah" d="M306 145 314 150 306 155Z"/>
+
+        <!-- 모바일 2: 다중 선택 + 하단 액션 시트 -->
+        <rect class="fr" x="316" y="8" width="248" height="284" rx="12"/>
+        <rect class="pn" x="316" y="8" width="248" height="36" rx="12"/>
+        <text class="bd sm" x="330" y="30">2개 항목 선택됨</text>
+        <text class="dim sm" x="526" y="30">취소</text>
+
+        <rect class="pn" x="328" y="56" width="224" height="40" rx="4"/>
+        <rect class="tag-on" x="338" y="70" width="12" height="12" rx="2"/>
+        <text class="bd sm" x="358" y="80">[폴더] 2026_실시설계</text>
+
+        <rect class="pn" x="328" y="104" width="224" height="40" rx="4"/>
+        <rect class="tag-on" x="338" y="118" width="12" height="12" rx="2"/>
+        <text class="bd sm" x="358" y="128">[CAD] A-101_평면도.dwg</text>
+
+        <!-- 하단 액션 시트 -->
+        <rect class="hot" x="324" y="176" width="232" height="108" rx="8"/>
+        <text class="bd sm" x="440" y="198" text-anchor="middle">선택 항목 작업</text>
+        <rect class="pri" x="340" y="210" width="200" height="28" rx="4"/><text class="pri-t sm" x="440" y="228" text-anchor="middle">ZIP 압축 다운로드 (2)</text>
+        <rect class="ghost" x="340" y="246" width="200" height="26" rx="4"/><text class="sm" x="440" y="263" text-anchor="middle">선택 항목 삭제</text>
+        <circle class="no" cx="324" cy="176" r="9"/><text class="no-t" x="324" y="180">2</text>
+
+        <!-- 화살표 2->3 -->
+        <line class="ln" x1="564" y1="150" x2="602" y2="150"/><path class="ah" d="M602 145 610 150 602 155Z"/>
+
+        <!-- 모바일 3: 전체 화면 핀치 줌 미리보기 -->
+        <rect class="fr" x="612" y="8" width="248" height="284" rx="12"/>
+        <rect class="pn" x="612" y="8" width="248" height="36" rx="12"/>
+        <text class="bd sm" x="626" y="30">← A-101_평면도.dwg</text>
+        <rect class="ghost" x="802" y="15" width="48" height="22" rx="4"/><text class="sm" x="826" y="30" text-anchor="middle">저장</text>
+
+        <rect class="pn" x="624" y="54" width="224" height="186" rx="4"/>
+        <rect class="fr" x="646" y="78" width="180" height="136" rx="2"/>
+        <line class="ln" x1="646" y1="146" x2="826" y2="146"/>
+        <line class="ln" x1="736" y1="78" x2="736" y2="214"/>
+        <text class="dim sm" x="736" y="232" text-anchor="middle">핀치 줌 · 드래그 이동</text>
+
+        <rect class="ghost" x="624" y="250" width="68" height="28" rx="4"/><text class="sm" x="658" y="268" text-anchor="middle">축소</text>
+        <rect class="ghost" x="702" y="250" width="68" height="28" rx="4"/><text class="sm" x="736" y="268" text-anchor="middle">맞춤</text>
+        <rect class="ghost" x="780" y="250" width="68" height="28" rx="4"/><text class="sm" x="814" y="268" text-anchor="middle">확대</text>
+        <circle class="no" cx="624" cy="250" r="9"/><text class="no-t" x="624" y="254">3</text>
+      </svg>
+      <figcaption>
+        <p id="cap7">그림 7 [와이어프레임 6] 스마트폰 반응형 화면 흐름 (① 단일 열 목록 및 플로팅 업로드 ② 다중 선택 하단 액션 시트 ③ 모바일 핀치 줌 뷰어)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 288" role="img" aria-labelledby="cap8">
+        <!-- 데스크톱 (≥1024px) -->
+        <rect class="fr" x="0" y="24" width="388" height="256" rx="6"/>
+        <text class="bd sm" x="0" y="15">데스크톱 (≥1024px) · 3열 분할</text>
+        <rect class="pn" x="0" y="24" width="388" height="28"/>
+        <text class="sm" x="10" y="42">DockVellum / 프로젝트 A</text>
+        <rect class="tag-on" x="268" y="30" width="36" height="16" rx="8"/><text class="inv sm" x="286" y="41" text-anchor="middle">파일</text>
+        <rect class="tag" x="308" y="30" width="36" height="16" rx="8"/><text class="dim sm" x="326" y="41" text-anchor="middle">권한</text>
+        <rect class="tag" x="348" y="30" width="34" height="16" rx="8"/><text class="dim sm" x="365" y="41" text-anchor="middle">로그</text>
+        <!-- 고정 사이드바 -->
+        <rect class="pn" x="8" y="60" width="76" height="212" rx="4"/>
+        <text class="dim sm" x="46" y="80" text-anchor="middle">고정</text>
+        <text class="dim sm" x="46" y="96" text-anchor="middle">사이드바</text>
+        <rect class="sk" x="16" y="112" width="60" height="7" rx="2"/>
+        <rect class="sk" x="16" y="128" width="48" height="7" rx="2"/>
+        <rect class="sk" x="16" y="144" width="54" height="7" rx="2"/>
+        <!-- 중앙 테이블 -->
+        <rect class="fr" x="92" y="60" width="176" height="212" rx="4"/>
+        <rect class="pri" x="180" y="68" width="42" height="18" rx="3"/><text class="pri-t sm" x="201" y="80" text-anchor="middle">업로드</text>
+        <rect class="ghost" x="226" y="68" width="36" height="18" rx="3"/><text class="sm" x="244" y="80" text-anchor="middle">ZIP</text>
+        <line class="ln" x1="100" y1="96" x2="260" y2="96"/>
+        <line class="ln" x1="100" y1="126" x2="260" y2="126"/>
+        <line class="ln" x1="100" y1="156" x2="260" y2="156"/>
+        <line class="ln" x1="100" y1="186" x2="260" y2="186"/>
+        <text class="dim sm" x="180" y="236" text-anchor="middle">테이블 목록 + D&amp;D</text>
+        <!-- 우측 분할 미리보기 -->
+        <rect class="hot" x="276" y="60" width="104" height="212" rx="4"/>
+        <text class="bd sm" x="328" y="156" text-anchor="middle">우측 분할</text>
+        <text class="dim sm" x="328" y="174" text-anchor="middle">인라인 뷰어</text>
+        <circle class="no" cx="276" cy="60" r="9"/><text class="no-t" x="276" y="64">1</text>
+
+        <!-- 태블릿 (768~1023px) -->
+        <rect class="fr" x="412" y="24" width="256" height="256" rx="8"/>
+        <text class="bd sm" x="412" y="15">태블릿 (768~1023px) · 접이식 + 2단</text>
+        <rect class="pn" x="412" y="24" width="256" height="28"/>
+        <text class="bd sm" x="424" y="42">☰ 프로젝트 A</text>
+        <rect class="pri" x="564" y="29" width="46" height="18" rx="3"/><text class="pri-t sm" x="587" y="41" text-anchor="middle">업로드</text>
+        <rect class="ghost" x="614" y="29" width="44" height="18" rx="3"/><text class="sm" x="636" y="41" text-anchor="middle">ZIP</text>
+        <circle class="no" cx="424" cy="24" r="9"/><text class="no-t" x="424" y="28">2</text>
+        <!-- 2단 카드 그리드 -->
+        <rect class="pn" x="424" y="62" width="112" height="62" rx="4"/>
+        <text class="bd sm" x="434" y="82">[폴더] 실시설계</text>
+        <text class="dim sm" x="434" y="100">항목 12개</text>
+        <rect class="hot" x="544" y="62" width="112" height="62" rx="4"/>
+        <text class="bd sm" x="554" y="82">[CAD] A-101</text>
+        <text class="dim sm" x="554" y="100">탭 시 모달 뷰어</text>
+        <rect class="fr" x="424" y="132" width="112" height="62" rx="4"/>
+        <text class="sm" x="434" y="152">[Office] 공정표</text>
+        <text class="dim sm" x="434" y="170">XLSX · 변환됨</text>
+        <rect class="fr" x="544" y="132" width="112" height="62" rx="4"/>
+        <text class="sm" x="554" y="152">[PDF] 시방서</text>
+        <text class="dim sm" x="554" y="170">즉시 열람</text>
+        <!-- 하단 탭 바 -->
+        <rect class="pn" x="424" y="242" width="232" height="28" rx="4"/>
+        <text class="bd sm" x="464" y="260" text-anchor="middle">파일</text>
+        <text class="dim sm" x="540" y="260" text-anchor="middle">권한·초대</text>
+        <text class="dim sm" x="616" y="260" text-anchor="middle">열람 로그</text>
+
+        <!-- 스마트폰 (≤767px) -->
+        <rect class="fr" x="692" y="24" width="188" height="256" rx="12"/>
+        <text class="bd sm" x="692" y="15">스마트폰 (≤767px) · 1열 스택</text>
+        <rect class="pn" x="692" y="24" width="188" height="28" rx="12"/>
+        <text class="bd sm" x="704" y="42">☰ 프로젝트 A</text>
+        <rect class="tag" x="836" y="30" width="36" height="16" rx="8"/><text class="dim sm" x="854" y="41" text-anchor="middle">선택</text>
+
+        <rect class="pn" x="702" y="60" width="168" height="38" rx="4"/>
+        <text class="bd sm" x="712" y="76">[폴더] 실시설계</text>
+        <text class="dim sm" x="712" y="91">항목 12개</text>
+
+        <rect class="fr" x="702" y="104" width="168" height="38" rx="4"/>
+        <text class="bd sm" x="712" y="120">[CAD] A-101.dwg</text>
+        <text class="dim sm" x="712" y="135">전체 화면 핀치 뷰어</text>
+
+        <rect class="fr" x="702" y="148" width="168" height="38" rx="4"/>
+        <text class="sm" x="712" y="164">[PDF] 시방서.pdf</text>
+        <text class="dim sm" x="712" y="179">즉시 열람</text>
+
+        <rect class="pri" x="790" y="198" width="78" height="26" rx="13"/><text class="pri-t sm" x="829" y="215" text-anchor="middle">+ 업로드</text>
+        <rect class="hot" x="702" y="236" width="168" height="34" rx="4"/>
+        <text class="bd sm" x="734" y="257" text-anchor="middle">파일</text>
+        <text class="dim sm" x="786" y="257" text-anchor="middle">권한</text>
+        <text class="dim sm" x="840" y="257" text-anchor="middle">로그</text>
+        <circle class="no" cx="702" cy="236" r="9"/><text class="no-t" x="702" y="240">3</text>
+      </svg>
+      <figcaption>
+        <p id="cap8">그림 8 [반응형 와이어프레임 A] 스페이스 파일 탐색기의 브레이크포인트별 레이아웃 전환 (① 데스크톱 3열 분할 ② 태블릿 접이식 드로어+2단 카드 ③ 스마트폰 1열 스택+하단 내비게이션)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <figure class="wf">
+      <svg class="chart wf" viewBox="0 0 880 296" role="img" aria-labelledby="cap9">
+        <!-- 좌측: 태블릿 권한·초대 관리 (768~1023px) -->
+        <rect class="fr" x="0" y="24" width="340" height="264" rx="8"/>
+        <text class="bd sm" x="0" y="15">태블릿 (768~1023px) · 권한·초대 관리</text>
+        <rect class="pn" x="0" y="24" width="340" height="30"/>
+        <text class="bd sm" x="12" y="43">☰ 프로젝트 A · 권한·초대</text>
+        <rect class="tag-on" x="218" y="31" width="56" height="16" rx="8"/><text class="inv sm" x="246" y="42" text-anchor="middle">게스트</text>
+        <rect class="tag" x="278" y="31" width="52" height="16" rx="8"/><text class="dim sm" x="304" y="42" text-anchor="middle">일반</text>
+
+        <rect class="hot" x="12" y="64" width="316" height="106" rx="4"/>
+        <text class="bd sm" x="22" y="82">게스트 링크 발급 (2열 폼)</text>
+        <rect class="tag-on" x="22" y="92" width="46" height="18" rx="9"/><text class="inv sm" x="45" y="104" text-anchor="middle">✓ 보기</text>
+        <rect class="tag" x="74" y="92" width="54" height="18" rx="9"/><text class="dim sm" x="101" y="104" text-anchor="middle">업로드</text>
+        <rect class="tag-on" x="134" y="92" width="64" height="18" rx="9"/><text class="inv sm" x="166" y="104" text-anchor="middle">✓ 다운로드</text>
+        <rect class="tag" x="204" y="92" width="44" height="18" rx="9"/><text class="dim sm" x="226" y="104" text-anchor="middle">삭제</text>
+        <rect class="pn" x="22" y="118" width="144" height="22" rx="4"/><text class="dim sm" x="30" y="133">비밀번호: ••••••••</text>
+        <rect class="pn" x="174" y="118" width="144" height="22" rx="4"/><text class="dim sm" x="182" y="133">만료일: 2027-01-15</text>
+        <rect class="pri" x="22" y="146" width="296" height="20" rx="4"/><text class="pri-t sm" x="170" y="160" text-anchor="middle">공유 링크 생성</text>
+        <circle class="no" cx="12" cy="64" r="9"/><text class="no-t" x="12" y="68">1</text>
+
+        <rect class="pn" x="12" y="182" width="316" height="44" rx="4"/>
+        <text class="bd sm" x="22" y="200">/g/8f92a... · 보기/다운로드</text>
+        <text class="dim sm" x="22" y="216">만료 2027-01-15</text>
+        <rect class="ghost" x="204" y="192" width="54" height="22" rx="4"/><text class="sm" x="231" y="207" text-anchor="middle">복사</text>
+        <rect class="ghost" x="264" y="192" width="54" height="22" rx="4"/><text class="sm" x="291" y="207" text-anchor="middle">폐기</text>
+
+        <rect class="fr" x="12" y="234" width="316" height="40" rx="4"/>
+        <text class="dim sm" x="22" y="258">/g/3c11b... · 보기 전용 · 만료됨</text>
+
+        <!-- 중앙: 스마트폰 게스트 링크 진입 (≤767px) -->
+        <rect class="fr" x="364" y="24" width="244" height="264" rx="12"/>
+        <text class="bd sm" x="364" y="15">스마트폰 · 게스트 공유 링크 진입</text>
+        <rect class="pn" x="364" y="24" width="244" height="30" rx="12"/>
+        <text class="bd sm" x="486" y="43" text-anchor="middle">DockVellum 게스트 접근</text>
+
+        <text class="bd sm" x="486" y="76" text-anchor="middle">프로젝트 A 도면 스페이스</text>
+        <text class="dim sm" x="486" y="94" text-anchor="middle">이메일과 접근 비밀번호 입력</text>
+
+        <text class="sm" x="382" y="118">식별용 이메일 (로그 기록)</text>
+        <rect class="pn" x="382" y="126" width="208" height="32" rx="4"/><text class="dim sm" x="392" y="146">partner@vendor.co.kr</text>
+
+        <text class="sm" x="382" y="178">접근 비밀번호</text>
+        <rect class="pn" x="382" y="186" width="208" height="32" rx="4"/><text class="dim sm" x="392" y="206">••••••••</text>
+
+        <rect class="hot" x="380" y="230" width="212" height="40" rx="6"/>
+        <rect class="pri" x="382" y="232" width="208" height="36" rx="4"/><text class="pri-t bd sm" x="486" y="254" text-anchor="middle">스페이스 입장하기</text>
+        <circle class="no" cx="380" cy="230" r="9"/><text class="no-t" x="380" y="234">2</text>
+
+        <!-- 우측: 스마트폰 감사 로그 카드 목록 (≤767px) -->
+        <rect class="fr" x="632" y="24" width="248" height="264" rx="12"/>
+        <text class="bd sm" x="632" y="15">스마트폰 · 열람·다운로드 로그</text>
+        <rect class="pn" x="632" y="24" width="248" height="30" rx="12"/>
+        <text class="bd sm" x="644" y="43">☰ 열람·다운로드 로그</text>
+        <rect class="tag" x="822" y="31" width="46" height="16" rx="8"/><text class="dim sm" x="845" y="42" text-anchor="middle">필터 ▾</text>
+
+        <rect class="hot" x="644" y="64" width="224" height="66" rx="4"/>
+        <rect class="tag-on" x="654" y="72" width="44" height="16" rx="8"/><text class="inv sm" x="676" y="83" text-anchor="middle">게스트</text>
+        <text class="bd sm" x="706" y="84">DOWNLOAD_ZIP</text>
+        <text class="sm" x="654" y="102">partner@vendor.co.kr</text>
+        <text class="dim sm" x="654" y="119">/01_건축도면 외 2건 · 14:22</text>
+        <circle class="no" cx="644" cy="64" r="9"/><text class="no-t" x="644" y="68">3</text>
+
+        <rect class="pn" x="644" y="138" width="224" height="62" rx="4"/>
+        <rect class="tag-on" x="654" y="146" width="44" height="16" rx="8"/><text class="inv sm" x="676" y="157" text-anchor="middle">게스트</text>
+        <text class="bd sm" x="706" y="158">PREVIEW</text>
+        <text class="sm" x="654" y="176">partner@vendor.co.kr</text>
+        <text class="dim sm" x="654" y="191">A-101_평면도.dwg · 14:20</text>
+
+        <rect class="fr" x="644" y="208" width="224" height="62" rx="4"/>
+        <rect class="tag" x="654" y="216" width="44" height="16" rx="8"/><text class="dim sm" x="676" y="227" text-anchor="middle">일반</text>
+        <text class="bd sm" x="706" y="228">DOWNLOAD_FILE</text>
+        <text class="sm" x="654" y="246">lee@org.co</text>
+        <text class="dim sm" x="654" y="261">시방서_최종.pdf · 11:05</text>
+      </svg>
+      <figcaption>
+        <p id="cap9">그림 9 [반응형 와이어프레임 B] 태블릿·스마트폰 보조 화면 구성 (① 태블릿 2열 권한·링크 발급 ② 모바일 터치 최적화 게스트 진입 ③ 모바일 카드형 감사 로그)</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section class="sec" id="c5">
+    <h2>시스템 아키텍처 및 인프라</h2>
+    <aside class="note note-info">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>참고</p>
+      <p>초기 단계에서는 마이크로서비스나 별도 메시지 브로커(Kafka/RabbitMQ)를 도입하지 않고 PostgreSQL 기반 작업 테이블과 단일 변환 워커 컨테이너로 구성합니다.</p>
+    </aside>
+    <p><b>단일 풀스택 앱 + 컨테이너 분리 워커.</b> 웹 UI와 API는 최신 Next.js(App Router) 단일 컨테이너로 제공하고, 문서·CAD 변환만 무거운 바이너리(LibreOffice, LibreDWG/ezdxf 등)가 필요하므로 별도 워커 컨테이너로 분리합니다. 데이터는 PostgreSQL에, 파일 원본과 미리보기 캐시는 오픈소스 S3 호환 스토리지(예: MinIO)에 저장합니다.</p>
+
+    <figure>
+      <svg class="chart" viewBox="0 0 880 236" role="img" aria-labelledby="cap10">
+        <!-- 클라이언트 -->
+        <rect class="fr f" x="16" y="68" width="152" height="84" rx="4"/>
+        <text class="bd" x="92" y="98" text-anchor="middle">웹 / 태블릿 / 모바일</text>
+        <text class="dim sm" x="92" y="118" text-anchor="middle">반응형 PWA 클라이언트</text>
+        <text class="dim sm" x="92" y="136" text-anchor="middle">(PDF.js · SVG 뷰어)</text>
+
+        <line class="ln" x1="168" y1="110" x2="212" y2="110"/><path class="ah" d="M212 105 220 110 212 115Z"/>
+
+        <!-- Next.js 앱 -->
+        <rect class="fr a" x="220" y="48" width="204" height="124" rx="4"/>
+        <text class="bd" x="322" y="76" text-anchor="middle">Next.js 풀스택 컨테이너</text>
+        <text class="dim sm" x="322" y="96" text-anchor="middle">인증 · 조직형 RBAC · 게스트 세션</text>
+        <text class="dim sm" x="322" y="114" text-anchor="middle">파일/폴더 API · 스트리밍 ZIP</text>
+        <text class="dim sm" x="322" y="132" text-anchor="middle">감사 로그 기록 · S3 SDK v3</text>
+        <text class="dim sm" x="322" y="150" text-anchor="middle">변환 작업 등록</text>
+
+        <!-- DB 연결 -->
+        <line class="ln" x1="424" y1="76" x2="484" y2="52"/><path class="ah" d="M482 47 492 49 486 57Z"/>
+        <rect class="fr b" x="492" y="16" width="164" height="66" rx="4"/>
+        <text class="bd" x="574" y="44" text-anchor="middle">PostgreSQL</text>
+        <text class="dim sm" x="574" y="62" text-anchor="middle">사용자·스페이스·권한·로그·큐</text>
+
+        <!-- S3 스토리지 연결 -->
+        <line class="ln" x1="424" y1="140" x2="484" y2="164"/><path class="ah" d="M486 159 492 167 482 169Z"/>
+        <rect class="fr c" x="492" y="132" width="164" height="72" rx="4"/>
+        <text class="bd" x="574" y="158" text-anchor="middle">S3 호환 스토리지</text>
+        <text class="dim sm" x="574" y="176" text-anchor="middle">기본: 오픈소스(MinIO 등)</text>
+        <text class="dim sm" x="574" y="192" text-anchor="middle">전환: AWS S3 / R2 / GCS</text>
+
+        <!-- 변환 워커 -->
+        <line class="ln" x1="656" y1="49" x2="696" y2="88"/><path class="ah" d="M699 84 702 94 692 91Z"/>
+        <line class="ln" x1="656" y1="168" x2="696" y2="128"/><path class="ah" d="M692 125 702 122 699 132Z"/>
+        <rect class="fr d" x="702" y="64" width="162" height="92" rx="4"/>
+        <text class="bd" x="783" y="92" text-anchor="middle">문서·CAD 변환 워커</text>
+        <text class="dim sm" x="783" y="112" text-anchor="middle">LibreOffice Headless</text>
+        <text class="dim sm" x="783" y="130" text-anchor="middle">LibreDWG / ezdxf</text>
+        <text class="dim sm" x="783" y="146" text-anchor="middle">PDF·SVG 캐시 생성</text>
+
+        <!-- 범례 -->
+        <rect class="fr f" x="16" y="216" width="12" height="12" rx="2"/><text class="sm" x="34" y="226">클라이언트</text>
+        <rect class="fr a" x="120" y="216" width="12" height="12" rx="2"/><text class="sm" x="138" y="226">웹·API 서버</text>
+        <rect class="fr b" x="234" y="216" width="12" height="12" rx="2"/><text class="sm" x="252" y="226">관계형 DB</text>
+        <rect class="fr c" x="336" y="216" width="12" height="12" rx="2"/><text class="sm" x="354" y="226">S3 오브젝트 스토리지</text>
+        <rect class="fr d" x="492" y="216" width="12" height="12" rx="2"/><text class="sm" x="510" y="226">비동기 변환 워커</text>
+      </svg>
+      <figcaption>
+        <p id="cap10">그림 10 DockVellum Docker 컨테이너 구성 및 스토리지 추상화 아키텍처</p>
+        <button type="button" class="btn" data-zoom>확대</button>
+      </figcaption>
+    </figure>
+
+    <h3>클라우드 S3 전환 가능한 스토리지 설정</h3>
+    <p><b>표준 S3 인터페이스 고정.</b> 애플리케이션은 AWS SDK v3 S3 클라이언트만 사용하며, 로컬/사내 Docker 환경의 오픈소스 S3 호환 스토리지와 클라우드 S3(AWS S3, Cloudflare R2 등)의 차이를 환경변수로만 분기합니다. 코드 수정 없이 배포 설정만 바꾸면 클라우드 스토리지로 전환할 수 있습니다.</p>
+    <pre class="code" data-label="ENV" tabindex="0" translate="no"><code><span class="k">STORAGE_ENDPOINT</span>=<span class="s">http://minio:9000</span>          # 클라우드 전환 시 AWS S3 / R2 엔드포인트로 변경
+<span class="k">STORAGE_REGION</span>=<span class="s">ap-northeast-2</span>
+<span class="k">STORAGE_BUCKET</span>=<span class="s">dockvellum-files</span>
+<span class="k">STORAGE_FORCE_PATH_STYLE</span>=<span class="s">true</span>               # AWS S3 전환 시 false
+<span class="k">STORAGE_ACCESS_KEY_ID</span>=<span class="s">***</span>
+<span class="k">STORAGE_SECRET_ACCESS_KEY</span>=<span class="s">***</span></code></pre>
+  </section>
+
+  <section class="sec" id="c6">
+    <h2>단계별 구현 로드맵 및 개발 원칙</h2>
+
+    <aside class="note note-danger">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-danger"/></svg>구현 금지 원칙</p>
+      <p><mark>확인된 요구사항 없이 선제적으로 복잡도를 늘리는 구현과 과도한 테스트 작성을 금지합니다.</mark> 사용하지 않는 추상 계층, 마이크로서비스 조기 분리, 미요청 부가 기능(예: 실시간 공동 편집, 버전 분기, 전문 검색 엔진), 과잉 단위 테스트 및 목킹 스위트 비대화를 배제하고 각 단계의 동작하는 핵심 경로만 검증합니다.</p>
+    </aside>
+
+    <h3>단계별 구현 절차</h3>
+    <ol class="steps">
+      <li><b>기반 구축 및 파일 저장.</b> Next.js 풀스택 프로젝트, PostgreSQL 스키마, 조직형 사용자/스페이스 생성 권한, S3 호환 스토리지 연동 및 파일·폴더 업로드/삭제를 구현합니다.</li>
+      <li><b>미리보기 및 압축 다운로드.</b> PDF.js·이미지 네이티브 뷰어, LibreOffice·2D CAD 변환 워커 파이프라인, 다중 파일·폴더 스트리밍 ZIP 다운로드를 연결합니다.</li>
+      <li><b>초대 권한 및 감사 로그.</b> 일반 사용자 스페이스 초대, 게스트 공유 링크(비밀번호+이메일 입력) 인증, 권한별 접근 제어, 열람·다운로드 감사 로그 기록 및 조회 화면을 완성합니다.</li>
+      <li><b>반응형·PWA 및 배포 패키징.</b> 태블릿·스마트폰 반응형 UI 마무리, PWA 매니페스트 적용, Docker Compose 원클릭 실행 구성과 클라우드 S3 엔드포인트 전환 동작을 확인합니다.</li>
+    </ol>
+
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 4 구현 단계별 산출물과 실용적 검증 기준</caption>
+        <thead>
+          <tr>
+            <th scope="col">단계</th>
+            <th scope="col">핵심 구현 범위</th>
+            <th scope="col">검증 기준(과도한 테스트 지양)</th>
+            <th scope="col">제외(선제 구현 금지)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Phase 1</th>
+            <td>로그인, 관리자 스페이스 생성 권한 부여, 스페이스 생성·삭제, 폴더/파일 업로드·삭제, S3 호환 스토리지</td>
+            <td>권한 유무에 따른 스페이스·파일 CRUD 핵심 시나리오 직접 확인</td>
+            <td>외부 SSO/OAuth, 다중 테넌트 분리</td>
+          </tr>
+          <tr>
+            <th scope="row">Phase 2</th>
+            <td>PDF/Office/2D CAD(DWG/DXF) 변환 워커, 미리보기 뷰어, 단일·다중/폴더 ZIP 다운로드</td>
+            <td>샘플 PDF·DOCX·XLSX·DXF·DWG 1종씩 변환·열람 및 ZIP 압축 해제 확인</td>
+            <td>3D CAD 렌더링, 문서 내 주석/편집</td>
+          </tr>
+          <tr>
+            <th scope="row">Phase 3</th>
+            <td>일반·게스트 초대(링크+비밀번호+이메일), 4종 권한(보기/업로드/다운로드/삭제) 검증, 감사 로그 조회</td>
+            <td>게스트 입장·권한 차단·열람/다운로드 로그 기록 핵심 흐름 확인</td>
+            <td>이메일 발송 서버 구축, 실시간 알림 푸시</td>
+          </tr>
+          <tr>
+            <th scope="row">Phase 4</th>
+            <td>모바일/태블릿 반응형 최적화, PWA 설치 대응, Docker Compose 통합 및 S3 설정 전환 확인</td>
+            <td>데스크톱·모바일 뷰포트 UI 확인 및 Docker 기동 스모크 점검</td>
+            <td>네이티브 앱 스토어 패키징, 쿠버네티스 헬름 차트</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec" id="c7">
+    <h2>구현 전 확인 사항</h2>
+    <p><b>미확정 운영 기준.</b> 아래 항목은 현재 요구사항에 수치가 명시되지 않았으므로 구현 착수 전 확정하거나 기본값으로 출발한 뒤 운영 중 조정합니다.</p>
+    <details class="qa">
+      <summary>단일 파일 및 ZIP 다운로드의 최대 용량 제한은 얼마로 둘까요?</summary>
+      <div class="ans"><p>확인 필요. 초기 기본값은 단일 파일 최대 용량과 ZIP 압축 대상 합계 용량을 환경변수로 설정할 수 있게 두고, 실제 사내 CAD/Office 파일 크기에 맞춰 조정합니다.</p></div>
+    </details>
+    <details class="qa">
+      <summary>DWG 최신 버전 포맷에서 오픈소스 변환 품질 이슈가 발생하면 어떻게 대응하나요?</summary>
+      <div class="ans"><p>확인 필요. 1차로는 LibreDWG·ezdxf 기반 오픈소스 파이프라인으로 구현하되, 특정 DWG 버전에서 깨짐이 발생하는 도면은 DXF 변환 업로드 안내 또는 변환기 교체(인터페이스 유지)로 대응할 수 있게 변환 워커를 분리해 둡니다.</p></div>
+    </details>
+    <details class="qa">
+      <summary>게스트가 입력하는 이메일의 형식 검사 외에 본인 인증(OTP 등)이 필요한가요?</summary>
+      <div class="ans"><p>현재 결정안은 공유 링크 + 접근 비밀번호 입력 후 이메일을 기록하는 경량 방식입니다. 외부 발송 메일 서버 없이 즉시 운영할 수 있으며, 추후 보안 요구가 높아질 때만 이메일 인증을 추가합니다.</p></div>
+    </details>
+    <details class="qa">
+      <summary>열람·다운로드 감사 로그의 보관 기간과 CSV 내보내기가 필요한가요?</summary>
+      <div class="ans"><p>확인 필요. 초기에는 PostgreSQL 테이블에 영구 보관하고 스페이스별 필터 조회 화면만 제공하며, 보관 기간 정책이나 CSV 내보내기는 실제 운영 요구가 확인된 뒤 추가합니다.</p></div>
+    </details>
+  </section>
+
+</main>
+
+<footer class="doc-foot">
+  <p>DockVellum 하이브리드 앱 기획서 (DV-PLN-2612-01) — 확정된 요구사항과 아키텍처 합의안을 기준으로 작성되었습니다.</p>
+</footer>
+
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t">
+  <div class="dlg-head">
+    <p class="dlg-title" id="dlg-t"></p>
+    <form method="dialog"><button type="submit" class="btn">닫기</button></form>
+  </div>
+  <div class="dlg-body"></div>
+</dialog>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var sel = document.getElementById('lang');
+
+  // 언어 전환: <html lang> 을 바꾸면 CSS 가 나머지를 처리한다. 탭 제목도 h1 에서 가져온다.
+  function setLang(v) {
+    root.lang = v;
+    var h = document.querySelector('h1 [data-lang="' + v + '"]');
+    if (h) document.title = h.textContent.trim().replace(/\s+/g, ' ');
+  }
+  // 단일 언어 문서(build --lang ja|ko)에는 select 가 없다.
+  if (sel) {
+    setLang(sel.value); // 새로고침 때 브라우저가 복원한 select 값과 맞춘다
+    sel.addEventListener('change', function () { setLang(sel.value); });
+  }
+
+  document.querySelectorAll('[data-print]').forEach(function (b) {
+    b.addEventListener('click', function () { window.print(); });
+  });
+
+  // 도표 확대: figure 의 svg 와 캡션을 복제해 하나뿐인 dialog 에 넣는다.
+  var dlg = document.getElementById('dlg');
+  if (dlg) {
+    document.querySelectorAll('[data-zoom]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var fig = b.closest('figure');
+        dlg.querySelector('.dlg-title').innerHTML = fig.querySelector('figcaption p').innerHTML;
+        dlg.querySelector('.dlg-body').replaceChildren(fig.querySelector('.chart').cloneNode(true));
+        dlg.showModal();
+      });
+    });
+    // 화면 캡처 확대: figure.shot 의 img 를 누르면(Enter·Space 도) 그 이미지와 캡션을 같은 dialog 에 넣는다.
+    // .pair 처럼 한 판에 여러 장이면 누른 한 장만 연다.
+    document.querySelectorAll('figure.shot img').forEach(function (img) {
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      function open() {
+        var big = img.cloneNode(true);
+        big.removeAttribute('tabindex');
+        big.removeAttribute('role');
+        dlg.querySelector('.dlg-title').innerHTML = img.closest('figure').querySelector('figcaption p').innerHTML;
+        dlg.querySelector('.dlg-body').replaceChildren(big);
+        dlg.showModal();
+      }
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+    });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  }
+
+  // 인쇄할 때는 접힌 Q&A 를 모두 펼쳤다가 되돌린다.
+  var folded = [];
+  window.addEventListener('beforeprint', function () {
+    folded = [];
+    document.querySelectorAll('details:not([open])').forEach(function (d) { d.open = true; folded.push(d); });
+  });
+  window.addEventListener('afterprint', function () {
+    folded.forEach(function (d) { d.open = false; });
+  });
+})();
+
+</script>
+</body>
+</html>

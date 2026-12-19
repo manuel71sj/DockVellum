@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockVellum 디자인 시스템 제안서 (3종 비교)</title>
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<!--ICONS-->
+
+<div class="toolbar">
+  <span class="toolbar-id">DV-DS-2612-01</span>
+  <button type="button" class="btn" data-print>인쇄</button>
+</div>
+
+<header class="doc-head">
+  <h1>DockVellum 디자인 시스템 제안서</h1>
+  <p class="subtitle">스타일 방향 · 컬러 팔레트(HEX) · 폰트 조합 · 메인 화면 프로토타입 3종 비교</p>
+  <dl class="meta">
+    <div><dt>문서번호</dt><dd>DV-DS-2612-01</dd></div>
+    <div><dt>판</dt><dd>v1.3</dd></div>
+    <div><dt>작성</dt><dd>DockVellum 디자인</dd></div>
+    <div><dt>일자</dt><dd>2026-12-19</dd></div>
+    <div class="status"><dt>상태</dt><dd><svg class="ic" aria-hidden="true"><use href="#i-status"/></svg>버전 선택 대기</dd></div>
+  </dl>
+  <nav class="toc" aria-labelledby="toc-t">
+    <p class="toc-title" id="toc-t">목차</p>
+    <ol>
+      <li><a href="#c1">설계 방향 및 금지 원칙</a></li>
+      <li><a href="#c2">Version A · Architectural Vellum</a></li>
+      <li><a href="#c3">Version B · Precision Slate Studio</a></li>
+      <li><a href="#c4">Version C · Swiss Editorial Archive</a></li>
+      <li><a href="#c5">3종 종합 비교 및 선택 가이드</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main class="num">
+
+  <section class="sec" id="c1">
+    <h2>설계 방향 및 금지 원칙</h2>
+    <p class="lead">DockVellum은 2D CAD 도면(DWG/DXF), Office 문서, PDF를 스페이스 단위로 업로드·미리보기·공유하고 열람·다운로드 감사 로그를 추적하는 실무 도구입니다. <mark>장식보다 파일 구조의 밀도, 도면 가독성, 권한 상태의 명확한 구분을 최우선으로 두고 3가지 디자인 시스템을 제안합니다.</mark></p>
+
+    <aside class="note note-caution">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-caution"/></svg>Hallmark 감사 통과</p>
+      <p>보라색 그라데이션·동일 카드 3개·순백/순흑·좌측 굵은 띠·하드코딩 색상·이중 영문 키커를 모두 제거하고, OKLCH 토큰·4pt 간격·즉시 포커스 링·줄바꿈 방지 규칙을 적용했습니다.</p>
+    </aside>
+    <p><b>선택 가능한 3가지 성격.</b> 같은 기능(스페이스 파일 탐색기, 2D CAD 인라인 미리보기, 다중 선택 ZIP 다운로드, 게스트 감사 로그)을 서로 다른 시각 문법과 레이아웃 구조로 구현해 실제 브라우저에서 직접 조작하며 비교할 수 있도록 구성했습니다. 각 버전의 메인 화면 캡처는 클릭하면 크게 볼 수 있습니다.</p>
+
+    <dl class="figs">
+      <div><dt>제안 버전</dt><dd><b>3</b><small>종</small></dd></div>
+      <div><dt>실제 구현 화면</dt><dd><strong>독립 HTML 3개</strong></dd></div>
+      <div><dt>공통 대상</dt><dd><strong>웹 · 태블릿 · 모바일</strong></dd></div>
+      <div><dt>적용 기준</dt><dd><strong>Next.js + CSS 토큰</strong></dd></div>
+    </dl>
+  </section>
+
+  <section class="sec" id="c2">
+    <h2>Version A · Architectural Vellum</h2>
+    <aside class="note note-info">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>추천 대상</p>
+      <p>건축·설계·제조 도면과 Office 문서를 낮 시간대에 균형 있게 다루는 조직에 가장 잘 어울립니다.</p>
+    </aside>
+    <p><b>스타일 방향: 건축 제도실 · 트래싱 페이퍼.</b> 따뜻한 트래싱지 질감의 오프화이트(<code>#F3F0E6</code>)와 24px 미세 제도 격자 위에 건축 도면 표제란(Title Block) 문법을 상단과 우측 인스펙터에 녹여, 낮 시간대 장시간 문서·도면 검수에 편안한 아날로그 정밀함을 구현합니다. 깊은 청사진 청록(<code>#0B5E58</code>)과 제도용 주홍(<code>#C4451C</code>)만 절제해 사용하며, 우측 도면 뷰어에 축척 눈금자(Ruler)와 레이어 상태 칩을 결합해 도면 검수 테이블의 물성을 완성합니다.</p>
+
+    <h3>컬러 팔레트 (HEX)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 1 Version A 컬러 토큰</caption>
+        <thead>
+          <tr><th scope="col">역할</th><th scope="col">토큰명</th><th scope="col">HEX</th><th scope="col">사용 용도</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">바탕 (Canvas)</th><td><code>--bg</code></td><td><code>#F3F0E6</code></td><td>트래싱지 바탕 + 24px 격자(4.8% 잉크)</td></tr>
+          <tr><th scope="row">서피스 (Surface)</th><td><code>--surface</code></td><td><code>#FAF8F2</code></td><td>사이드바, 파일 테이블 판, 도면 검수 패널</td></tr>
+          <tr><th scope="row">보조 서피스</th><td><code>--surface-sub</code></td><td><code>#EAE6D9</code></td><td>표 머리 행, 눈금자 바, 비활성 배지 바탕</td></tr>
+          <tr><th scope="row">주 잉크 (Ink)</th><td><code>--ink</code></td><td><code>#141918</code></td><td>제목, 파일명, 주요 레이블</td></tr>
+          <tr><th scope="row">보조 텍스트</th><td><code>--muted</code></td><td><code>#68726E</code></td><td>경로, 용량, 날짜, 눈금자 수치</td></tr>
+          <tr><th scope="row">주색 (Primary)</th><td><code>--primary</code></td><td><code>#0B5E58</code></td><td>업로드/다운로드 주 버튼, 활성 탭, 도면 선</td></tr>
+          <tr><th scope="row">강조·경고 (Accent)</th><td><code>--accent</code></td><td><code>#C4451C</code></td><td>게스트 배지, 삭제 버튼, PDF 태그, 도면 포인트</td></tr>
+          <tr><th scope="row">경계선 (Border)</th><td><code>--border</code></td><td><code>#D9D5C9</code></td><td>1px 헤어라인 구분선 (강조 선 <code>#B8B3A4</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>제목·본문 폰트 조합</h3>
+    <ul>
+      <li><b>제목 / 브랜드.</b> <code>Space Grotesk</code>(영문·도면 코드) + <code>Pretendard Variable</code> Bold(한글), 자간 <code>-0.02em</code>.</li>
+      <li><b>본문 / UI.</b> <code>Pretendard Variable</code> Regular/SemiBold, 본문 <code>14px</code>, 표 <code>13.5px</code>.</li>
+      <li><b>경로·크기·확장자·시각.</b> <code>JetBrains Mono</code>, <code>font-variant-numeric: tabular-nums</code> 적용.</li>
+    </ul>
+
+    <h3>반응형 대응 규칙</h3>
+    <ul>
+      <li><b>태블릿 (≤1024px).</b> 좌측 스페이스 레일(200px)과 중앙 파일 테이블을 유지하고, 우측 미리보기 패널을 하단 풀폭으로 재배치합니다.</li>
+      <li><b>스마트폰 (≤767px).</b> 좌측 레일을 <code>☰</code> 풀스크린 드로어로 전환하고, 파일 테이블을 1열 컴팩트 리스트로 접으며 하단 3탭 내비게이션을 고정합니다.</li>
+    </ul>
+
+    <figure class="shot">
+      <img src="./shots/mockup-a.png" alt="Version A Architectural Vellum 데스크톱 메인 화면 구현 시안">
+      <figcaption><p>그림 1 Version A 데스크톱 메인 화면 (파일: <code>docs/mockup-a-vellum.html</code> · 클릭 시 확대)</p></figcaption>
+    </figure>
+    <figure class="shot">
+      <div class="pair">
+        <img src="./shots/mockup-a-mobile.png" alt="Version A Architectural Vellum 모바일 반응형 화면 시안">
+      </div>
+      <figcaption><p>그림 2 Version A 모바일 반응형 화면 (<code>≤767px</code> · 드로어 메뉴, 단일 열 리스트, 하단 3탭 고정)</p></figcaption>
+    </figure>
+  </section>
+
+  <section class="sec" id="c3">
+    <h2>Version B · Precision Slate Studio</h2>
+    <aside class="note note-info">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>추천 대상</p>
+      <p>2D CAD 도면(DWG/DXF) 확대 검수 비중이 높고 장시간 화면을 보는 엔지니어·설계팀에 적합합니다.</p>
+    </aside>
+    <p><b>스타일 방향: 저피로 다크 CAD 워크벤치.</b> 순흑(<code>#000000</code>)을 피한 깊은 흑연 슬레이트(<code>#0F1317</code> / <code>#161C22</code>)와 1px 내부 하이라이트로 패널 층위를 만들고, 중앙 도면 캔버스(<code>#0A0E12</code>)가 화면 면적의 60% 이상을 차지하는 비대칭 워크벤치로 구성합니다. 좌표 HUD, 레이어 칩, 하단 실시간 감사 스트림 도크를 결합해 전문 CAD 도구에 가까운 검수 몰입감을 제공합니다.</p>
+
+    <h3>컬러 팔레트 (HEX)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 2 Version B 컬러 토큰</caption>
+        <thead>
+          <tr><th scope="col">역할</th><th scope="col">토큰명</th><th scope="col">HEX</th><th scope="col">사용 용도</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">바탕 (Canvas)</th><td><code>--bg</code></td><td><code>#0F1317</code></td><td>전체 앱 베이스 (도면 캔버스 <code>#0A0E12</code>)</td></tr>
+          <tr><th scope="row">서피스 (Surface)</th><td><code>--surface</code></td><td><code>#161C22</code></td><td>상단 바, 좌측 슬림 패널, 하단 감사 도크</td></tr>
+          <tr><th scope="row">상승 서피스</th><td><code>--surface-2</code></td><td><code>#1E262E</code></td><td>입력창, 보조 버튼, 호버 행</td></tr>
+          <tr><th scope="row">주 잉크 (Ink)</th><td><code>--ink</code></td><td><code>#EDF2F4</code></td><td>제목, 파일명, 핵심 수치</td></tr>
+          <tr><th scope="row">보조 텍스트</th><td><code>--muted</code></td><td><code>#788894</code></td><td>메타정보, IP, 11px 대문자 헤더</td></tr>
+          <tr><th scope="row">주색 (Primary)</th><td><code>--primary</code></td><td><code>#38BDF8</code></td><td>도면 벡터선, 주 버튼, 활성 파일·레이어</td></tr>
+          <tr><th scope="row">강조 (Amber)</th><td><code>--accent</code></td><td><code>#F59E0B</code></td><td>게스트 활성 배지, 도면 핵심 마커, PDF 태그</td></tr>
+          <tr><th scope="row">삭제·경고</th><td><code>--danger</code></td><td><code>#F87171</code></td><td>삭제 버튼, 차단/오류 상태</td></tr>
+          <tr><th scope="row">경계선 (Border)</th><td><code>--border</code></td><td><code>#25303A</code></td><td>패널 분할선 (컨트롤 테두리 <code>#344350</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>제목·본문 폰트 조합</h3>
+    <ul>
+      <li><b>제목 / 본문 통합.</b> <code>IBM Plex Sans KR</code> Bold/Medium/Regular — 공학·기술 도구 특유의 직선적 가독성.</li>
+      <li><b>좌표·확장자·로그·시각.</b> <code>IBM Plex Mono</code>, <code>tabular-nums</code>로 로그 열 정렬 고정.</li>
+    </ul>
+
+    <h3>반응형 대응 규칙</h3>
+    <ul>
+      <li><b>태블릿 (≤1024px).</b> 좌측 파일 패널을 260px로 압축하고, 하단 감사 로그 도크에서 IP 열을 숨겨 가로 스크롤 없이 유지합니다.</li>
+      <li><b>스마트폰 (≤767px).</b> 스페이스 셀렉터와 파일 리스트를 상단에 수직 배치하고, 중앙 2D CAD 캔버스와 핵심 열(구분·행위자·행위)만 남긴 감사 로그, 하단 3탭 바를 배치합니다.</li>
+    </ul>
+
+    <figure class="shot">
+      <img src="./shots/mockup-b.png" alt="Version B Precision Slate Studio 데스크톱 메인 화면 구현 시안">
+      <figcaption><p>그림 3 Version B 데스크톱 메인 화면 (파일: <code>docs/mockup-b-slate.html</code> · 클릭 시 확대)</p></figcaption>
+    </figure>
+    <figure class="shot">
+      <div class="pair">
+        <img src="./shots/mockup-b-mobile.png" alt="Version B Precision Slate Studio 모바일 반응형 화면 시안">
+      </div>
+      <figcaption><p>그림 4 Version B 모바일 반응형 화면 (<code>≤767px</code> · 수직 워크벤치, 모바일 CAD 캔버스, 축약 감사 스트림)</p></figcaption>
+    </figure>
+  </section>
+
+  <section class="sec" id="c4">
+    <h2>Version C · Swiss Editorial Archive</h2>
+    <aside class="note note-info">
+      <p class="note-title"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>추천 대상</p>
+      <p>권한 통제, 문서 목록 스캔, 감사 로그 증적 관리가 중요한 기업·공공·경영지원 환경에 적합합니다.</p>
+    </aside>
+    <p><b>스타일 방향: 스위스 국제 타이포그래피 문서 보관소.</b> 모든 모서리 반지름을 <code>0px</code>로 통일한 직교 그리드와 먹색(<code>#0C1116</code>) 2px 기준선, 차가운 종이 바탕(<code>#F4F6F8</code>)과 미세 쿨 틴트 시트(<code>#FCFDFE</code>)의 정교한 대비로 기업·공공 문서 보관소의 단단한 신뢰감을 만듭니다. 카드 나열 없이 1줄 4분할 선형 지표 바, 고밀도 인덱스 표, 우측 수직 감사 타임라인으로 정보 스캔 속도를 극대화합니다.</p>
+
+    <h3>컬러 팔레트 (HEX)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 3 Version C 컬러 토큰</caption>
+        <thead>
+          <tr><th scope="col">역할</th><th scope="col">토큰명</th><th scope="col">HEX</th><th scope="col">사용 용도</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">바탕 (Canvas)</th><td><code>--bg</code></td><td><code>#F4F6F8</code></td><td>메인 영역 배경, 표 머리 행</td></tr>
+          <tr><th scope="row">서피스 (Surface)</th><td><code>--surface</code></td><td><code>#FCFDFE</code></td><td>좌측 내비게이션, 인덱스 표, 우측 인스펙터 (순백 배제)</td></tr>
+          <tr><th scope="row">주 잉크 (Ink)</th><td><code>--ink</code></td><td><code>#0C1116</code></td><td>28px 헤드라인, 2px 기준선, 본문</td></tr>
+          <tr><th scope="row">보조 텍스트</th><td><code>--muted</code></td><td><code>#667584</code></td><td>메타정보, 대문자 키 레이블, 시각</td></tr>
+          <tr><th scope="row">주색 (Primary)</th><td><code>--primary</code></td><td><code>#1648D0</code></td><td>주 버튼, 활성 메뉴 좌측 바, 타임라인 게스트 마커</td></tr>
+          <tr><th scope="row">주색 틴트</th><td><code>--primary-tint</code></td><td><code>#EEF4FF</code></td><td>선택된 행, 활성 스페이스 배경</td></tr>
+          <tr><th scope="row">삭제·경고</th><td><code>--danger</code></td><td><code>#D92D20</code></td><td>삭제 버튼, PDF 태그, 위험 경고</td></tr>
+          <tr><th scope="row">경계선 (Border)</th><td><code>--border</code></td><td><code>#D4DCE4</code></td><td>행·열 1px 구분선 (주요 기준선 <code>#0C1116</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>제목·본문 폰트 조합</h3>
+    <ul>
+      <li><b>제목.</b> <code>SUIT Variable</code> ExtraBold(800), 자간 <code>-0.03em</code> — 묵직하고 단단한 헤드라인.</li>
+      <li><b>본문 / 표.</b> <code>Pretendard Variable</code> Regular/SemiBold, 고밀도 테이블 가독성 최적화.</li>
+      <li><b>메타·로그·코드.</b> <code>SF Mono</code> / <code>Geist Mono</code>, 대문자 키커와 <code>tabular-nums</code>.</li>
+    </ul>
+
+    <h3>반응형 대응 규칙</h3>
+    <ul>
+      <li><b>태블릿 (≤1024px).</b> 좌측 내비게이션(200px)과 중앙 인덱스를 유지하고, 우측 인스펙터를 하단 2px 기준선 아래 풀폭으로 배치합니다.</li>
+      <li><b>스마트폰 (≤767px).</b> 상단 2px 스티키 헤더(<code>☰ 스페이스</code> 드로어)를 노출하고, 4분할 지표 바를 2×2 그리드로 접으며 하단 각진 3탭 독을 고정합니다.</li>
+    </ul>
+
+    <figure class="shot">
+      <img src="./shots/mockup-c.png" alt="Version C Swiss Editorial Archive 데스크톱 메인 화면 구현 시안">
+      <figcaption><p>그림 5 Version C 데스크톱 메인 화면 (파일: <code>docs/mockup-c-swiss.html</code> · 클릭 시 확대)</p></figcaption>
+    </figure>
+    <figure class="shot">
+      <div class="pair">
+        <img src="./shots/mockup-c-mobile.png" alt="Version C Swiss Editorial Archive 모바일 반응형 화면 시안">
+      </div>
+      <figcaption><p>그림 6 Version C 모바일 반응형 화면 (<code>≤767px</code> · 2×2 선형 지표, 단일 열 인덱스, 하단 각진 3탭 독)</p></figcaption>
+    </figure>
+  </section>
+
+  <section class="sec" id="c5">
+    <h2>3종 종합 비교 및 선택 가이드</h2>
+    <div class="tbl-wrap">
+      <table>
+        <caption>표 4 디자인 시스템 3종 핵심 특성 비교</caption>
+        <thead>
+          <tr>
+            <th scope="col">비교 항목</th>
+            <th scope="col">Version A · Vellum</th>
+            <th scope="col">Version B · Slate Studio</th>
+            <th scope="col">Version C · Swiss Archive</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">명도 / 분위기</th>
+            <td>따뜻한 미색 제도지 라이트</td>
+            <td>저피로 흑연 슬레이트 다크</td>
+            <td>고대비 쿨 화이트·그레이 라이트</td>
+          </tr>
+          <tr>
+            <th scope="row">핵심 주색 (HEX)</th>
+            <td><code>#0B5E58</code> / <code>#C4451C</code></td>
+            <td><code>#38BDF8</code> / <code>#F59E0B</code></td>
+            <td><code>#1648D0</code> / <code>#D92D20</code></td>
+          </tr>
+          <tr>
+            <th scope="row">폰트 조합</th>
+            <td>Space Grotesk + Pretendard + JetBrains Mono</td>
+            <td>IBM Plex Sans KR + IBM Plex Mono</td>
+            <td>SUIT + Pretendard + SF Mono</td>
+          </tr>
+          <tr>
+            <th scope="row">화면 무게 중심</th>
+            <td>파일 목록과 미리보기의 균형(3열)</td>
+            <td>2D CAD 도면 캔버스 극대화(워크벤치)</td>
+            <td>문서 인덱스·지표·감사 기록 중심(스위스 그리드)</td>
+          </tr>
+          <tr>
+            <th scope="row">모바일 반응형 특징</th>
+            <td><code>☰</code> 풀스크린 드로어 + 1열 리스트 + 하단 3탭</td>
+            <td>상단 스페이스 셀렉트 + 모바일 CAD 캔버스 + 축약 로그</td>
+            <td>2px 스티키 헤더 + 2×2 선형 지표 + 각진 하단 독</td>
+          </tr>
+          <tr>
+            <th scope="row">토큰·접근성 규율</th>
+            <td>OKLCH + 4pt + <code>:focus-visible</code></td>
+            <td>OKLCH + 4pt + <code>:focus-visible</code></td>
+            <td>OKLCH + 4pt + <code>:focus-visible</code></td>
+          </tr>
+          <tr>
+            <th scope="row">프로토타입 파일</th>
+            <td><code>docs/mockup-a-vellum.html</code></td>
+            <td><code>docs/mockup-b-slate.html</code></td>
+            <td><code>docs/mockup-c-swiss.html</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>선택 후 적용 절차</h3>
+    <ol class="steps">
+      <li><b>버전 선택.</b> 3종의 HTML 프로토타입을 브라우저에서 직접 열어 파일 클릭·다중 선택 ZIP 카운트 동작과 색감·밀도를 비교한 뒤 1개 버전을 선택합니다.</li>
+      <li><b>CSS 토큰 고정.</b> 선택한 버전의 CSS 변수(<code>:root</code> 토큰)를 Next.js 프로젝트의 <code>globals.css</code>에 단일 진실 공급원으로 등록합니다.</li>
+      <li><b>Phase 1 구현 착수.</b> 확정된 디자인 토큰과 기획서(<code>docs/dockvellum-plan.html</code>)의 Phase 1 범위(인증·스페이스·파일 업로드·S3 연동)부터 불필요한 복잡도 없이 구현합니다.</li>
+    </ol>
+  </section>
+
+</main>
+
+<footer class="doc-foot">
+  <p>DockVellum 디자인 시스템 제안서 (DV-DS-2612-01) — Version A · B · C 프로토타입 HTML이 <code>docs/</code> 폴더에 함께 저장되어 있습니다.</p>
+</footer>
+
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t">
+  <div class="dlg-head">
+    <p class="dlg-title" id="dlg-t"></p>
+    <form method="dialog"><button type="submit" class="btn">닫기</button></form>
+  </div>
+  <div class="dlg-body"></div>
+</dialog>
+
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>
