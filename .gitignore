@@ -1,0 +1,42 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+
+# Node.js & Next.js
+node_modules/
+.next/
+out/
+dist/
+build/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Docker local volumes & storage data
+.data/
+pgdata/
+minio-data/
+tmp/
+*.log
+
+# Python (CAD/Office conversion worker)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Git & tooling temporary files
+.git-commit-msg
