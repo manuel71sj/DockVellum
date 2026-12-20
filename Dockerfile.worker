@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpcre2-dev \
     && rm -rf /var/lib/apt/lists/*
 
-ARG LIBREDWG_VERSION=0.13.3
+ARG LIBREDWG_VERSION=0.15
 RUN curl -fsSL "https://github.com/LibreDWG/libredwg/releases/download/${LIBREDWG_VERSION}/libredwg-${LIBREDWG_VERSION}.tar.xz" -o /tmp/libredwg.tar.xz \
     && tar -xf /tmp/libredwg.tar.xz -C /tmp \
     && cd "/tmp/libredwg-${LIBREDWG_VERSION}" \
