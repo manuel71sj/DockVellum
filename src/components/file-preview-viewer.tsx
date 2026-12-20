@@ -34,6 +34,7 @@ const PREVIEW_TEXT_EXTENSIONS = new Set(["txt", "md", "json"]);
 
 const IMAGE_MIN_SCALE = 0.25;
 const IMAGE_MAX_SCALE = 5;
+const CAD_MAX_SCALE = 10;
 const IMAGE_SCALE_STEP = 0.25;
 const POLL_INTERVAL_MS = 3000;
 
@@ -145,8 +146,8 @@ function formatDateTime(iso: string): string {
   }).format(date);
 }
 
-function clampImageScale(value: number): number {
-  return Math.min(IMAGE_MAX_SCALE, Math.max(IMAGE_MIN_SCALE, value));
+function clampImageScale(value: number, maxScale: number): number {
+  return Math.min(maxScale, Math.max(IMAGE_MIN_SCALE, value));
 }
 
 function applyImageView(
@@ -162,10 +163,12 @@ function ImagePanZoomViewer({
   url,
   fileName,
   isFullscreen,
+  maxScale,
 }: {
   url: string;
   fileName: string;
   isFullscreen: boolean;
+  maxScale: number;
 }) {
   const [scale, setScale] = useState(1);
   const [hasError, setHasError] = useState(false);
@@ -183,7 +186,7 @@ function ImagePanZoomViewer({
       event.preventDefault();
       const delta = event.deltaY < 0 ? IMAGE_SCALE_STEP : -IMAGE_SCALE_STEP;
       const view = viewRef.current;
-      view.scale = clampImageScale(view.scale + delta);
+      view.scale = clampImageScale(view.scale + delta, maxScale);
       applyImageView(imageRef.current, view);
       setScale(view.scale);
     }
@@ -192,11 +195,11 @@ function ImagePanZoomViewer({
     return () => {
       el.removeEventListener("wheel", onNativeWheel);
     };
-  }, []);
+  }, [maxScale]);
 
   function changeZoom(delta: number) {
     const view = viewRef.current;
-    view.scale = clampImageScale(view.scale + delta);
+    view.scale = clampImageScale(view.scale + delta, maxScale);
     applyImageView(imageRef.current, view);
     setScale(view.scale);
   }
@@ -239,7 +242,7 @@ function ImagePanZoomViewer({
     onMove(surface, fromX, fromY, toX, toY, ratio) {
       const view = viewRef.current;
       if (ratio !== 1) {
-        const nextScale = clampImageScale(view.scale * ratio);
+        const nextScale = clampImageScale(view.scale * ratio, maxScale);
         if (nextScale !== view.scale) {
           const bounds = surface.getBoundingClientRect();
           const change = 1 - nextScale / view.scale;
@@ -291,7 +294,7 @@ function ImagePanZoomViewer({
             type="button"
             className="btn btn-xs"
             onClick={() => changeZoom(IMAGE_SCALE_STEP)}
-            disabled={scale >= IMAGE_MAX_SCALE}
+            disabled={scale >= maxScale}
             aria-label="확대"
           >
             +
@@ -542,12 +545,14 @@ export function FilePreviewViewer({
     }
 
     if (mode === "image") {
+      const extension = normalizeExtension(file.extension);
       return (
         <ImagePanZoomViewer
           key={`${keyPrefix}-${previewUrl}`}
           url={previewUrl}
           fileName={file.name}
           isFullscreen={isFullscreen}
+          maxScale={extension === "dwg" || extension === "dxf" ? CAD_MAX_SCALE : IMAGE_MAX_SCALE}
         />
       );
     }
