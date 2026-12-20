@@ -30,7 +30,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-cjk \
     fonts-liberation \
     libpcre2-8-0 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home worker
 
 COPY --from=dwg-builder /usr/local/bin/dwg2dxf /usr/local/bin/dwg2dxf
 COPY --from=dwg-builder /usr/local/lib/libredwg* /usr/local/lib/
@@ -42,5 +43,7 @@ COPY worker/requirements.txt /app/worker/requirements.txt
 RUN pip install --no-cache-dir -r /app/worker/requirements.txt
 
 COPY worker/ /app/worker/
+
+USER worker
 
 CMD ["python", "-m", "worker.main"]

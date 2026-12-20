@@ -14,6 +14,7 @@ const DELETE_BATCH_LIMIT = 1000;
 
 const globalForStorage = globalThis as unknown as {
   s3Client?: S3Client;
+  publicS3Client?: S3Client;
   corsConfigured?: boolean;
 };
 
@@ -45,50 +46,50 @@ export function getMaxZipSizeBytes(): number {
   return Math.floor(limitMb * 1024 * 1024);
 }
 
-export function getStorageClient(): S3Client {
-  if (globalForStorage.s3Client) {
-    return globalForStorage.s3Client;
-  }
-
-  const endpoint = process.env.STORAGE_ENDPOINT?.trim() || undefined;
+function createStorageClient(endpoint?: string): S3Client {
   const region = process.env.STORAGE_REGION?.trim() || "us-east-1";
   const forcePathStyle =
     process.env.STORAGE_FORCE_PATH_STYLE?.trim().toLowerCase() === "true";
   const accessKeyId = requireEnv("STORAGE_ACCESS_KEY_ID");
   const secretAccessKey = requireEnv("STORAGE_SECRET_ACCESS_KEY");
 
-  const client = new S3Client({
+  return new S3Client({
     region,
     endpoint,
     forcePathStyle,
+    // Presigned PUTs have no body at signing time; don't attach an optional checksum.
+    requestChecksumCalculation: "WHEN_REQUIRED",
     credentials: {
       accessKeyId,
       secretAccessKey,
     },
   });
-
-  globalForStorage.s3Client = client;
-  return client;
 }
 
-export async function ensureBucketCors(): Promise<void> {
+export function getStorageClient(): S3Client {
+  return globalForStorage.s3Client ??=
+    createStorageClient(process.env.STORAGE_ENDPOINT?.trim() || undefined);
+}
+
+function getUploadSigningClient(): S3Client {
+  // The browser must use exactly the hostname signed into the PUT URL.
+  const publicEndpoint = process.env.STORAGE_PUBLIC_ENDPOINT?.trim();
+  return publicEndpoint
+    ? (globalForStorage.publicS3Client ??= createStorageClient(publicEndpoint))
+    : getStorageClient();
+}
+
+async function ensureBucketCors(): Promise<void> {
   if (globalForStorage.corsConfigured) {
     return;
   }
 
-  const isPathStyleLocal = process.env.STORAGE_FORCE_PATH_STYLE === "true";
-  const explicitOrigin = process.env.STORAGE_CORS_ORIGIN?.trim();
-  if (!isPathStyleLocal && !explicitOrigin) {
-    globalForStorage.corsConfigured = true;
+  const allowedOrigins = process.env.STORAGE_CORS_ORIGIN?.split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (!allowedOrigins?.length) {
     return;
   }
-
-  const allowedOrigins = explicitOrigin
-    ? explicitOrigin
-        .split(",")
-        .map((v) => v.trim())
-        .filter((v) => v.length > 0)
-    : ["*"];
 
   try {
     const client = getStorageClient();
@@ -130,7 +131,7 @@ export async function createPresignedUploadUrl({
 }: CreatePresignedUploadUrlParams): Promise<string> {
   await ensureBucketCors();
 
-  const client = getStorageClient();
+  const client = getUploadSigningClient();
   const bucket = getStorageBucket();
   const command = new PutObjectCommand({
     Bucket: bucket,

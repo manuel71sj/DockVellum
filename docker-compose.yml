@@ -1,67 +1,127 @@
+x-database: &database
+  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-dockvellum}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-dockvellum}}
+
+x-storage: &storage
+  STORAGE_ENDPOINT: ${STORAGE_ENDPOINT-http://minio:9000}
+  STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+  STORAGE_BUCKET: ${STORAGE_BUCKET:-dockvellum}
+  STORAGE_FORCE_PATH_STYLE: ${STORAGE_FORCE_PATH_STYLE:-true}
+  STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-${MINIO_ROOT_USER:-dockvellum}}
+  STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-${MINIO_ROOT_PASSWORD:-}}
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: dockvellum-postgres
     restart: unless-stopped
-    ports:
-      - "5432:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-dockvellum}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dockvellum}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-dockvellum}
     volumes:
       - dockvellum_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dockvellum} -d ${POSTGRES_DB:-dockvellum}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
-      timeout: 5s
-      retries: 10
+      timeout: 3s
+      retries: 12
+
+  db-init:
+    build:
+      context: .
+      target: source
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *database
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@dockvellum.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-시스템 관리자}
+    command:
+      - sh
+      - -ec
+      - |
+        pnpm db:migrate
+        if [ -n "$$ADMIN_PASSWORD" ]; then pnpm db:seed; fi
 
   minio:
+    profiles: [minio]
     image: cgr.dev/chainguard/minio:latest
-    container_name: dockvellum-minio
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    command: server /data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${MINIO_BIND_ADDRESS:-127.0.0.1}:${MINIO_PORT:-9000}:9000"
     environment:
-      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY_ID:-dockvellum}
-      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-dockvellum}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_CORS_ORIGIN:-http://localhost:3000}
     volumes:
       - dockvellum_minio_data:/data
 
   minio-init:
-    image: cgr.dev/chainguard/minio-client:latest
-    container_name: dockvellum-minio-init
-    restart: "on-failure"
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM cgr.dev/chainguard/minio-client:latest AS client
+        FROM alpine:3.23
+        COPY --from=client /usr/bin/mc /usr/local/bin/mc
     depends_on:
-      - minio
+      minio:
+        condition: service_started
+        required: false
     environment:
-      MC_HOST_local: http://${STORAGE_ACCESS_KEY_ID:-dockvellum}:${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}@minio:9000
-    command: ["mb", "--ignore-existing", "local/${STORAGE_BUCKET:-dockvellum}"]
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT-http://minio:9000}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-dockvellum}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-dockvellum}
+    command:
+      - sh
+      - -ec
+      - |
+        if [ "$$STORAGE_ENDPOINT" != http://minio:9000 ]; then
+          echo 'External S3: use the preconfigured bucket.'
+          exit 0
+        fi
+        : "$${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}"
+        timeout 60 sh -ec 'until wget -q --spider http://minio:9000/minio/health/ready; do sleep 1; done'
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$STORAGE_BUCKET"
+
+  web:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*database, *storage]
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-}
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-500}
+      MAX_ZIP_SIZE_MB: ${MAX_ZIP_SIZE_MB:-1024}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
 
   worker:
     build:
       context: .
       dockerfile: Dockerfile.worker
-    container_name: dockvellum-worker
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
-      minio:
-        condition: service_started
+      db-init:
+        condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-dockvellum}:${POSTGRES_PASSWORD:-dockvellum}@postgres:5432/${POSTGRES_DB:-dockvellum}
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
-      STORAGE_BUCKET: ${STORAGE_BUCKET:-dockvellum}
-      STORAGE_FORCE_PATH_STYLE: "true"
-      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-dockvellum}
-      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}
+      <<: [*database, *storage]
       WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-2}
       WORKER_CONVERSION_TIMEOUT_SECONDS: ${WORKER_CONVERSION_TIMEOUT_SECONDS:-120}
 
