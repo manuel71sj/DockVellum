@@ -9,6 +9,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const DEFAULT_MAX_FILE_SIZE_MB = 500;
+const DEFAULT_MAX_ZIP_SIZE_MB = 1024;
 const DELETE_BATCH_LIMIT = 1000;
 
 const globalForStorage = globalThis as unknown as {
@@ -33,6 +34,14 @@ export function getMaxFileSizeBytes(): number {
   const parsed = raw ? Number(raw) : NaN;
   const limitMb =
     Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_FILE_SIZE_MB;
+  return Math.floor(limitMb * 1024 * 1024);
+}
+
+export function getMaxZipSizeBytes(): number {
+  const raw = process.env.MAX_ZIP_SIZE_MB;
+  const parsed = raw ? Number(raw) : NaN;
+  const limitMb =
+    Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_ZIP_SIZE_MB;
   return Math.floor(limitMb * 1024 * 1024);
 }
 

@@ -426,16 +426,13 @@ export function FilePreviewViewer({
   onFileUpdated,
 }: FilePreviewViewerProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [downloadNoticeFileId, setDownloadNoticeFileId] = useState<string | null>(
-    null
-  );
 
   const mode = resolvePreviewMode(file);
   const badge = getPreviewBadge(mode, file);
   const previewUrl = `/api/spaces/${spaceId}/files/${file.id}/preview?v=${encodeURIComponent(
     file.previewKey ?? file.previewStatus
   )}`;
-  const showDownloadNotice = downloadNoticeFileId === file.id;
+  const downloadUrl = `/api/spaces/${spaceId}/files/${file.id}/download`;
 
   useEffect(() => {
     if (mode !== "converting") {
@@ -511,10 +508,6 @@ export function FilePreviewViewer({
     };
   }, [isFullscreen]);
 
-  function handleDownloadClick() {
-    setDownloadNoticeFileId(file.id);
-  }
-
   function renderViewerBody(keyPrefix: string) {
     if (mode === "pdf") {
       return (
@@ -575,18 +568,13 @@ export function FilePreviewViewer({
         <FileMetadataList file={file} />
         {canDownload ? (
           <div className="preview-download-box">
-            <button
-              type="button"
+            <a
+              href={downloadUrl}
+              download={file.name}
               className="btn btn-xs btn-pri"
-              onClick={handleDownloadClick}
             >
               원본 다운로드
-            </button>
-            {showDownloadNotice ? (
-              <span className="text-muted mono">
-                원본 다운로드 API는 이슈 #7에서 연결될 예정입니다.
-              </span>
-            ) : null}
+            </a>
           </div>
         ) : null}
       </div>
@@ -605,6 +593,15 @@ export function FilePreviewViewer({
             <span className="mono text-muted">{formatBytes(file.sizeBytes)}</span>
           </div>
           <div className="preview-toolbar-actions">
+            {canDownload ? (
+              <a
+                href={downloadUrl}
+                download={file.name}
+                className="btn btn-xs btn-pri"
+              >
+                원본 다운로드
+              </a>
+            ) : null}
             <button
               type="button"
               className="btn btn-xs"
@@ -659,18 +656,13 @@ export function FilePreviewViewer({
 
               {canDownload ? (
                 <div className="preview-modal-actions">
-                  <button
-                    type="button"
+                  <a
+                    href={downloadUrl}
+                    download={file.name}
                     className="btn btn-pri"
-                    onClick={handleDownloadClick}
                   >
                     원본 다운로드
-                  </button>
-                  {showDownloadNotice ? (
-                    <div className="alert-info mono" role="status">
-                      원본 다운로드 API는 이슈 #7에서 연결될 예정입니다.
-                    </div>
-                  ) : null}
+                  </a>
                 </div>
               ) : null}
             </aside>

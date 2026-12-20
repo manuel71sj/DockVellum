@@ -152,6 +152,45 @@ function formatBytes(bytes: number): string {
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
 }
 
+function extractFileNameFromContentDisposition(
+  headerValue: string | null,
+  fallback: string
+): string {
+  if (!headerValue) {
+    return fallback;
+  }
+
+  const utf8Match = headerValue.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim());
+      if (decoded.length > 0) {
+        return decoded;
+      }
+    } catch {
+      // Fall through to quoted/plain filename
+    }
+  }
+
+  const quotedMatch = headerValue.match(/filename\s*=\s*"([^"\r\n]+)"/i);
+  if (quotedMatch?.[1]) {
+    const trimmed = quotedMatch[1].trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+
+  const plainMatch = headerValue.match(/filename\s*=\s*([^;\r\n]+)/i);
+  if (plainMatch?.[1]) {
+    const trimmed = plainMatch[1].trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+
+  return fallback;
+}
+
 async function readAllDirectoryEntries(
   directoryEntry: WebkitDirectoryEntry
 ): Promise<WebkitEntry[]> {
@@ -272,6 +311,7 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
   const [newFolderName, setNewFolderName] = useState("");
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [isDeletingItems, setIsDeletingItems] = useState(false);
+  const [isDownloadingZip, setIsDownloadingZip] = useState(false);
 
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(
     null
@@ -740,8 +780,80 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
     }
   }
 
+  async function handleDownloadZipSelectedItems() {
+    if (
+      !activeSpaceId ||
+      !selectedSpace ||
+      !canDownloadFiles ||
+      isDownloadingZip ||
+      isDeletingItems
+    ) {
+      return;
+    }
+
+    const folderIds = Array.from(selectedFolderIds);
+    const fileIds = Array.from(selectedFileIds);
+    if (folderIds.length === 0 && fileIds.length === 0) {
+      return;
+    }
+
+    setExplorerError(null);
+    setExplorerInfo(null);
+    setIsDownloadingZip(true);
+
+    try {
+      const response = await fetch(
+        `/api/spaces/${activeSpaceId}/downloads/zip`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ folderIds, fileIds }),
+        }
+      );
+
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setExplorerError(data?.error ?? "ZIP 파일을 생성하지 못했습니다.");
+        return;
+      }
+
+      const fallbackFileName = `${selectedSpace.name}.zip`;
+      const downloadFileName = extractFileNameFromContentDisposition(
+        response.headers.get("Content-Disposition"),
+        fallbackFileName
+      );
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = downloadFileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(objectUrl);
+        }, 1000);
+      }
+
+      setExplorerInfo(`ZIP 다운로드가 시작되었습니다. (${downloadFileName})`);
+    } catch {
+      setExplorerError("ZIP 다운로드 중 네트워크 오류가 발생했습니다.");
+    } finally {
+      setIsDownloadingZip(false);
+    }
+  }
+
   async function handleDeleteSelectedItems() {
-    if (!activeSpaceId || !canDeleteFiles || isDeletingItems) {
+    if (
+      !activeSpaceId ||
+      !canDeleteFiles ||
+      isDeletingItems ||
+      isDownloadingZip
+    ) {
       return;
     }
 
@@ -1264,12 +1376,25 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                     </>
                   ) : null}
 
+                  {canDownloadFiles && selectedTotalCount > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-pri"
+                      onClick={handleDownloadZipSelectedItems}
+                      disabled={isDownloadingZip || isDeletingItems}
+                    >
+                      {isDownloadingZip
+                        ? "ZIP 생성 중..."
+                        : `ZIP 다운로드 (${selectedTotalCount})`}
+                    </button>
+                  ) : null}
+
                   {canDeleteFiles && selectedTotalCount > 0 ? (
                     <button
                       type="button"
                       className="btn btn-xs btn-danger"
                       onClick={handleDeleteSelectedItems}
-                      disabled={isDeletingItems}
+                      disabled={isDeletingItems || isDownloadingZip}
                     >
                       {isDeletingItems
                         ? "삭제 중..."
