@@ -1,0 +1,441 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import type { UserRole } from "@/db/schema";
+import type { SpaceRole, SpaceSummary } from "@/lib/spaces";
+
+interface WorkbenchUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  canCreateSpace: boolean;
+}
+
+interface SpaceWorkbenchProps {
+  user: WorkbenchUser;
+  initialSpaces: SpaceSummary[];
+}
+
+function getRoleMeta(role: SpaceRole): { label: string; className: string } {
+  switch (role) {
+    case "OWNER":
+      return { label: "소유자", className: "pill-ok" };
+    case "ADMIN":
+      return { label: "관리자", className: "pill-amber" };
+    case "MEMBER":
+      return { label: "초대됨", className: "pill-neutral" };
+  }
+}
+
+export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
+  const [spaces, setSpaces] = useState<SpaceSummary[]>(initialSpaces);
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(
+    initialSpaces[0]?.id ?? null
+  );
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const canCreate = user.role === "ADMIN" || user.canCreateSpace;
+  const selectedSpace =
+    spaces.find((space) => space.id === selectedSpaceId) ?? spaces[0] ?? null;
+
+  async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("스페이스 이름을 입력해 주세요.");
+      return;
+    }
+
+    setError(null);
+    setIsCreating(true);
+    try {
+      const response = await fetch("/api/spaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          description: description.trim() || null,
+        }),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        space?: SpaceSummary;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.space) {
+        setError(data?.error ?? "스페이스를 생성하지 못했습니다.");
+        return;
+      }
+
+      const createdSpace = data.space;
+      setSpaces((prev) => [createdSpace, ...prev]);
+      setSelectedSpaceId(createdSpace.id);
+      setName("");
+      setDescription("");
+      setIsCreateOpen(false);
+    } catch {
+      setError("스페이스 생성 중 네트워크 오류가 발생했습니다.");
+    } finally {
+      setIsCreating(false);
+    }
+  }
+
+  async function handleDeleteSpace(space: SpaceSummary) {
+    if (deletingId !== null) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `"${space.name}" 스페이스를 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setError(null);
+    setDeletingId(space.id);
+    try {
+      const response = await fetch(`/api/spaces/${space.id}`, {
+        method: "DELETE",
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        deletedId?: string;
+        error?: string;
+      } | null;
+
+      if (!response.ok) {
+        setError(data?.error ?? "스페이스를 삭제하지 못했습니다.");
+        return;
+      }
+
+      setSpaces((prev) => prev.filter((item) => item.id !== space.id));
+      setSelectedSpaceId((currentSelectedId) =>
+        currentSelectedId === space.id ? null : currentSelectedId
+      );
+    } catch {
+      setError("스페이스 삭제 중 네트워크 오류가 발생했습니다.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  const selectedRoleMeta = selectedSpace
+    ? getRoleMeta(selectedSpace.role)
+    : null;
+
+  return (
+    <div className="studio">
+      <aside className="left-pane" aria-label="스페이스 및 파일 패널">
+        <div className="pane-section">
+          <div className="sec-head">
+            <span className="sec-label">계정 세션</span>
+            <span
+              className={user.role === "ADMIN" ? "pill-amber" : "pill-neutral"}
+            >
+              {user.role}
+            </span>
+          </div>
+
+          <div className="user-meta">
+            <span className="user-name">{user.name}</span>
+            <span className="user-email mono">{user.email}</span>
+          </div>
+        </div>
+
+        <div className="pane-section space-section">
+          <div className="sec-head">
+            <span className="sec-label">스페이스 ({spaces.length})</span>
+            {canCreate ? (
+              <button
+                type="button"
+                className="btn btn-xs btn-pri"
+                onClick={() => {
+                  setIsCreateOpen((prev) => !prev);
+                  setError(null);
+                }}
+              >
+                {isCreateOpen ? "취소" : "+ 새 스페이스"}
+              </button>
+            ) : null}
+          </div>
+
+          {error ? (
+            <div className="alert-error" role="alert">
+              {error}
+            </div>
+          ) : null}
+
+          {isCreateOpen && canCreate ? (
+            <form
+              className="space-create-form"
+              onSubmit={handleCreateSubmit}
+              aria-label="새 스페이스 생성 폼"
+            >
+              <div className="field">
+                <label htmlFor="space-name">스페이스 이름</label>
+                <input
+                  id="space-name"
+                  name="name"
+                  type="text"
+                  className="input"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="예: 2026 플랜트 배관 도면"
+                  required
+                  disabled={isCreating}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="space-description">설명 (선택)</label>
+                <input
+                  id="space-description"
+                  name="description"
+                  type="text"
+                  className="input"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="스페이스 용도나 프로젝트 메모"
+                  disabled={isCreating}
+                />
+              </div>
+
+              <div className="space-form-actions">
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => {
+                    setIsCreateOpen(false);
+                    setError(null);
+                  }}
+                  disabled={isCreating}
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-xs btn-pri"
+                  disabled={isCreating}
+                >
+                  {isCreating ? "생성 중..." : "생성"}
+                </button>
+              </div>
+            </form>
+          ) : null}
+
+          <div className="space-list" role="list" aria-label="내 스페이스 목록">
+            {spaces.length === 0 ? (
+              <div className="space-empty">
+                {canCreate
+                  ? "아직 생성된 스페이스가 없습니다. 상단의 + 새 스페이스 버튼으로 첫 스페이스를 만들어 보세요."
+                  : "참여 중인 스페이스가 없습니다. 스페이스 소유자 또는 관리자의 초대를 기다려 주세요."}
+              </div>
+            ) : (
+              spaces.map((space) => {
+                const isSelected = space.id === selectedSpace?.id;
+                const roleMeta = getRoleMeta(space.role);
+                const canDelete =
+                  space.role === "OWNER" || user.role === "ADMIN";
+                const isDeleting = deletingId === space.id;
+
+                return (
+                  <div
+                    key={space.id}
+                    role="listitem"
+                    className={
+                      isSelected ? "space-item space-item-active" : "space-item"
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="space-item-select"
+                      aria-current={isSelected ? "true" : undefined}
+                      onClick={() => setSelectedSpaceId(space.id)}
+                    >
+                      <div className="space-item-head">
+                        <span className="space-item-name">{space.name}</span>
+                        <span className={roleMeta.className}>
+                          {roleMeta.label}
+                        </span>
+                      </div>
+                      {space.description ? (
+                        <span className="space-item-desc">
+                          {space.description}
+                        </span>
+                      ) : null}
+                    </button>
+
+                    {canDelete ? (
+                      <div className="space-item-actions">
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-danger"
+                          disabled={deletingId !== null}
+                          onClick={() => handleDeleteSpace(space)}
+                        >
+                          {isDeleting ? "삭제 중..." : "삭제"}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="pane-empty space-pane-footer">
+          <div className="pane-empty-title">파일 탐색기</div>
+          <div>
+            {selectedSpace
+              ? `선택된 스페이스: ${selectedSpace.name} — 후속 이슈(#4)에서 파일 트리, 업로드 및 선택 다운로드 기능이 연결됩니다.`
+              : "스페이스를 선택하면 후속 이슈(#4)에서 해당 스페이스의 파일 트리가 표시됩니다."}
+          </div>
+        </div>
+      </aside>
+
+      <main className="workbench">
+        <div className="wb-bar">
+          <div className="wb-file">
+            {selectedSpace && selectedRoleMeta ? (
+              <>
+                <span className="wb-space-name">{selectedSpace.name}</span>
+                <span className={selectedRoleMeta.className}>
+                  {selectedRoleMeta.label}
+                </span>
+              </>
+            ) : (
+              <>
+                <span>도면 워크벤치</span>
+                <span className="ver">VERSION B · SLATE STUDIO</span>
+              </>
+            )}
+          </div>
+          <span className="mono text-muted">SIGNED IN · {user.role}</span>
+        </div>
+
+        <section className="canvas-stage" aria-label="도면 캔버스">
+          <div className="coord-hud">
+            GRID: 20px · THEME: PRECISION SLATE STUDIO
+          </div>
+
+          {selectedSpace && selectedRoleMeta ? (
+            <div className="canvas-card">
+              <div className="space-card-head">
+                <h1>{selectedSpace.name}</h1>
+                <span className={selectedRoleMeta.className}>
+                  {selectedRoleMeta.label}
+                </span>
+              </div>
+              <p>
+                {selectedSpace.description ??
+                  "설명이 등록되지 않은 스페이스입니다."}
+              </p>
+
+              <div className="space-perm-summary">
+                <span className="sec-label">내 스페이스 권한</span>
+                <div className="space-perm-grid">
+                  <span
+                    className={
+                      selectedSpace.permissions.canView
+                        ? "pill-ok"
+                        : "pill-neutral"
+                    }
+                  >
+                    조회 {selectedSpace.permissions.canView ? "허용" : "불가"}
+                  </span>
+                  <span
+                    className={
+                      selectedSpace.permissions.canUpload
+                        ? "pill-ok"
+                        : "pill-neutral"
+                    }
+                  >
+                    업로드{" "}
+                    {selectedSpace.permissions.canUpload ? "허용" : "불가"}
+                  </span>
+                  <span
+                    className={
+                      selectedSpace.permissions.canDownload
+                        ? "pill-ok"
+                        : "pill-neutral"
+                    }
+                  >
+                    다운로드{" "}
+                    {selectedSpace.permissions.canDownload ? "허용" : "불가"}
+                  </span>
+                  <span
+                    className={
+                      selectedSpace.permissions.canDelete
+                        ? "pill-ok"
+                        : "pill-neutral"
+                    }
+                  >
+                    삭제 {selectedSpace.permissions.canDelete ? "허용" : "불가"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="dock-row">
+                {user.role === "ADMIN" ? (
+                  <Link href="/admin/users" className="btn btn-pri">
+                    사용자 권한 관리
+                  </Link>
+                ) : null}
+                <a href="/api/health" className="pill-primary">
+                  GET /api/health 상태 확인
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div className="canvas-card">
+              <h1>선택된 스페이스가 없습니다</h1>
+              <p>
+                {canCreate
+                  ? "좌측 패널의 + 새 스페이스 버튼으로 새 도면 스페이스를 생성해 작업을 시작하세요."
+                  : "현재 접근 가능한 스페이스가 없습니다. 스페이스에 초대되면 좌측 목록에 자동으로 표시됩니다."}
+              </p>
+              <div className="dock-row">
+                {user.role === "ADMIN" ? (
+                  <Link href="/admin/users" className="btn btn-pri">
+                    사용자 권한 관리
+                  </Link>
+                ) : null}
+                <a href="/api/health" className="pill-primary">
+                  GET /api/health 상태 확인
+                </a>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <footer className="status-dock" aria-label="시스템 상태 도크">
+          <div className="dock-head">
+            <span className="sec-label">인프라 및 헬스체크</span>
+            <span className="mono text-muted">POSTGRESQL 16 · MINIO S3</span>
+          </div>
+          <div className="dock-row">
+            <span className="mono text-primary">DATABASE</span>
+            <span>PostgreSQL 16 + Drizzle ORM</span>
+            <span className="text-muted">·</span>
+            <span className="mono text-primary">STORAGE</span>
+            <span>MinIO S3 Compatible</span>
+            <span className="text-muted">·</span>
+            <a href="/api/health" className="pill-primary">
+              /api/health
+            </a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  );
+}
