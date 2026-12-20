@@ -1,7 +1,15 @@
 import { and, desc, eq, or } from "drizzle-orm";
 import { db } from "@/db";
-import { spaceMembers, spaces, type SpaceRow } from "@/db/schema";
+import { files, spaceMembers, spaces, type SpaceRow } from "@/db/schema";
 import type { AuthUser } from "@/lib/auth";
+import { deleteStorageObjects } from "@/lib/storage";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
 
 export type SpaceRole = "OWNER" | "MEMBER" | "ADMIN";
 
@@ -19,6 +27,12 @@ export interface SpaceSummary {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  role: SpaceRole;
+  permissions: SpacePermissions;
+}
+
+export interface SpaceAccess {
+  space: SpaceRow;
   role: SpaceRole;
   permissions: SpacePermissions;
 }
@@ -103,12 +117,84 @@ export async function listSpacesForUser(
   });
 }
 
-// 후속 이슈(#4)에서 MinIO/S3 객체 정리 로직을 연결하기 위한 훅
-export async function cleanupSpaceStorage(spaceId: string): Promise<void> {
-  void spaceId;
+export async function getSpaceAccess(
+  user: Pick<AuthUser, "id" | "role">,
+  spaceId: string
+): Promise<SpaceAccess | null> {
+  if (!isValidUuid(spaceId)) {
+    return null;
+  }
+
+  const [space] = await db
+    .select()
+    .from(spaces)
+    .where(eq(spaces.id, spaceId))
+    .limit(1);
+
+  if (!space) {
+    return null;
+  }
+
+  if (space.ownerId === user.id) {
+    return {
+      space,
+      role: "OWNER",
+      permissions: FULL_SPACE_PERMISSIONS,
+    };
+  }
+
+  if (user.role === "ADMIN") {
+    return {
+      space,
+      role: "ADMIN",
+      permissions: FULL_SPACE_PERMISSIONS,
+    };
+  }
+
+  const [membership] = await db
+    .select({
+      canView: spaceMembers.canView,
+      canUpload: spaceMembers.canUpload,
+      canDownload: spaceMembers.canDownload,
+      canDelete: spaceMembers.canDelete,
+    })
+    .from(spaceMembers)
+    .where(
+      and(eq(spaceMembers.spaceId, space.id), eq(spaceMembers.userId, user.id))
+    )
+    .limit(1);
+
+  if (!membership) {
+    return null;
+  }
+
+  return {
+    space,
+    role: "MEMBER",
+    permissions: {
+      canView: membership.canView,
+      canUpload: membership.canUpload,
+      canDownload: membership.canDownload,
+      canDelete: membership.canDelete,
+    },
+  };
+}
+
+export async function cleanupSpaceStorage(
+  keys: Array<string | null | undefined>
+): Promise<void> {
+  await deleteStorageObjects(keys);
 }
 
 export async function deleteSpace(spaceId: string): Promise<boolean> {
+  const spaceFiles = await db
+    .select({
+      storageKey: files.storageKey,
+      previewKey: files.previewKey,
+    })
+    .from(files)
+    .where(eq(files.spaceId, spaceId));
+
   const deleted = await db
     .delete(spaces)
     .where(eq(spaces.id, spaceId))
@@ -118,6 +204,11 @@ export async function deleteSpace(spaceId: string): Promise<boolean> {
     return false;
   }
 
-  await cleanupSpaceStorage(spaceId);
+  const keys: Array<string | null> = [];
+  for (const file of spaceFiles) {
+    keys.push(file.storageKey, file.previewKey);
+  }
+
+  await cleanupSpaceStorage(keys);
   return true;
 }
