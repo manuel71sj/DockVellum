@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { AuthError, requireUser } from "@/lib/auth";
 import {
   buildOriginalStorageKey,
   findSpaceFolder,
   normalizeRelativePath,
 } from "@/lib/files";
-import { getSpaceAccess, isValidUuid } from "@/lib/spaces";
+import { getSpaceActorAccess, isValidUuid } from "@/lib/spaces";
 import { createPresignedUploadUrl, getMaxFileSizeBytes } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -17,20 +16,15 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: error.status }
-      );
-    }
-    throw error;
+  const { id: spaceId } = await context.params;
+  const { authenticated, access } = await getSpaceActorAccess(spaceId);
+  if (!authenticated) {
+    return NextResponse.json(
+      { error: "로그인이 필요합니다." },
+      { status: 401 }
+    );
   }
 
-  const { id: spaceId } = await context.params;
   if (!isValidUuid(spaceId)) {
     return NextResponse.json(
       { error: "올바르지 않은 스페이스 ID입니다." },
@@ -38,7 +32,6 @@ export async function POST(
     );
   }
 
-  const access = await getSpaceAccess(user, spaceId);
   if (!access || !access.permissions.canUpload) {
     return NextResponse.json(
       { error: "파일 업로드 권한이 없습니다." },

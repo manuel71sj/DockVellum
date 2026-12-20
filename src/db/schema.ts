@@ -174,6 +174,54 @@ export const conversionJobs = pgTable(
   ]
 );
 
+export const guestLinks = pgTable(
+  "guest_links",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    canView: boolean("can_view").notNull().default(true),
+    canUpload: boolean("can_upload").notNull().default(false),
+    canDownload: boolean("can_download").notNull().default(false),
+    canDelete: boolean("can_delete").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("guest_links_space_id_idx").on(table.spaceId)]
+);
+
+export const guestSessions = pgTable(
+  "guest_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    guestLinkId: uuid("guest_link_id")
+      .notNull()
+      .references(() => guestLinks.id, { onDelete: "cascade" }),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("guest_sessions_guest_link_id_idx").on(table.guestLinkId),
+    index("guest_sessions_space_id_idx").on(table.spaceId),
+  ]
+);
+
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type PreviewStatus = (typeof previewStatusEnum.enumValues)[number];
 export type ConversionJobStatus =
@@ -185,3 +233,5 @@ export type SpaceMemberRow = typeof spaceMembers.$inferSelect;
 export type FolderRow = typeof folders.$inferSelect;
 export type FileRow = typeof files.$inferSelect;
 export type ConversionJobRow = typeof conversionJobs.$inferSelect;
+export type GuestLinkRow = typeof guestLinks.$inferSelect;
+export type GuestSessionRow = typeof guestSessions.$inferSelect;

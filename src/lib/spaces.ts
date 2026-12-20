@@ -1,7 +1,8 @@
 import { and, desc, eq, or } from "drizzle-orm";
 import { db } from "@/db";
 import { files, spaceMembers, spaces, type SpaceRow } from "@/db/schema";
-import type { AuthUser } from "@/lib/auth";
+import { getCurrentUser, type AuthUser } from "@/lib/auth";
+import { getCurrentGuestSession } from "@/lib/guest-auth";
 import { deleteStorageObjects } from "@/lib/storage";
 
 const UUID_PATTERN =
@@ -35,6 +36,39 @@ export interface SpaceAccess {
   space: SpaceRow;
   role: SpaceRole;
   permissions: SpacePermissions;
+}
+
+export interface MemberSpaceAccess {
+  actorType: "MEMBER";
+  user: AuthUser;
+  space: SpaceRow;
+  role: SpaceRole;
+  permissions: SpacePermissions;
+}
+
+export interface GuestSpaceAccess {
+  actorType: "GUEST";
+  guestEmail: string;
+  guestLinkId: string;
+  space: SpaceRow;
+  permissions: SpacePermissions;
+}
+
+export type SpaceActorAccess = MemberSpaceAccess | GuestSpaceAccess;
+
+export interface SpaceActorAccessResult {
+  authenticated: boolean;
+  access: SpaceActorAccess | null;
+}
+
+export class SpaceManagerError extends Error {
+  readonly status: 400 | 403 | 404;
+
+  constructor(message: string, status: 400 | 403 | 404) {
+    super(message);
+    this.name = "SpaceManagerError";
+    this.status = status;
+  }
 }
 
 export const FULL_SPACE_PERMISSIONS: SpacePermissions = {
@@ -178,6 +212,85 @@ export async function getSpaceAccess(
       canDelete: membership.canDelete,
     },
   };
+}
+
+export async function getSpaceActorAccess(
+  spaceId: string
+): Promise<SpaceActorAccessResult> {
+  const user = await getCurrentUser();
+  if (user) {
+    const memberAccess = await getSpaceAccess(user, spaceId);
+    if (memberAccess) {
+      return {
+        authenticated: true,
+        access: {
+          actorType: "MEMBER",
+          user,
+          space: memberAccess.space,
+          role: memberAccess.role,
+          permissions: memberAccess.permissions,
+        },
+      };
+    }
+  }
+
+  const guestSession = await getCurrentGuestSession();
+  if (guestSession) {
+    if (guestSession.spaceId === spaceId) {
+      return {
+        authenticated: true,
+        access: {
+          actorType: "GUEST",
+          guestEmail: guestSession.email,
+          guestLinkId: guestSession.guestLinkId,
+          space: guestSession.space,
+          permissions: guestSession.permissions,
+        },
+      };
+    }
+
+    return {
+      authenticated: true,
+      access: null,
+    };
+  }
+
+  if (user) {
+    return {
+      authenticated: true,
+      access: null,
+    };
+  }
+
+  return {
+    authenticated: false,
+    access: null,
+  };
+}
+
+export async function requireSpaceManager(
+  user: Pick<AuthUser, "id" | "role">,
+  spaceId: string
+): Promise<SpaceRow> {
+  if (!isValidUuid(spaceId)) {
+    throw new SpaceManagerError("올바르지 않은 스페이스 ID입니다.", 400);
+  }
+
+  const [space] = await db
+    .select()
+    .from(spaces)
+    .where(eq(spaces.id, spaceId))
+    .limit(1);
+
+  if (!space) {
+    throw new SpaceManagerError("스페이스를 찾을 수 없습니다.", 404);
+  }
+
+  if (space.ownerId !== user.id && user.role !== "ADMIN") {
+    throw new SpaceManagerError("스페이스 관리 권한이 없습니다.", 403);
+  }
+
+  return space;
 }
 
 export async function cleanupSpaceStorage(

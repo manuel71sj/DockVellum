@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { conversionJobs, files } from "@/db/schema";
-import { AuthError, requireUser } from "@/lib/auth";
 import {
   buildOriginalStorageKey,
   ensureFolderPath,
@@ -11,7 +10,7 @@ import {
   normalizeRelativePath,
   toFileSummary,
 } from "@/lib/files";
-import { getSpaceAccess, isValidUuid } from "@/lib/spaces";
+import { getSpaceActorAccess, isValidUuid } from "@/lib/spaces";
 import {
   deleteStorageObjects,
   getMaxFileSizeBytes,
@@ -24,20 +23,15 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: error.status }
-      );
-    }
-    throw error;
+  const { id: spaceId } = await context.params;
+  const { authenticated, access } = await getSpaceActorAccess(spaceId);
+  if (!authenticated) {
+    return NextResponse.json(
+      { error: "로그인이 필요합니다." },
+      { status: 401 }
+    );
   }
 
-  const { id: spaceId } = await context.params;
   if (!isValidUuid(spaceId)) {
     return NextResponse.json(
       { error: "올바르지 않은 스페이스 ID입니다." },
@@ -45,7 +39,6 @@ export async function POST(
     );
   }
 
-  const access = await getSpaceAccess(user, spaceId);
   if (!access || !access.permissions.canUpload) {
     return NextResponse.json(
       { error: "파일 업로드 권한이 없습니다." },
@@ -154,13 +147,15 @@ export async function POST(
     );
   }
 
+  const actorUserId = access.actorType === "MEMBER" ? access.user.id : null;
+
   const targetFolder =
     normalized.folderSegments.length > 0
       ? await ensureFolderPath({
           spaceId,
           parentFolderId: parentFolder?.id ?? null,
           segments: normalized.folderSegments,
-          createdBy: user.id,
+          createdBy: actorUserId,
         })
       : parentFolder;
 
@@ -195,7 +190,7 @@ export async function POST(
           sizeBytes: head.contentLength,
           storageKey,
           previewStatus,
-          uploadedBy: user.id,
+          uploadedBy: actorUserId,
         })
         .returning();
 

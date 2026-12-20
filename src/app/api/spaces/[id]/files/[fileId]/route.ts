@@ -2,9 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { files, folders, users } from "@/db/schema";
-import { AuthError, requireUser } from "@/lib/auth";
 import { toFileSummary } from "@/lib/files";
-import { getSpaceAccess, isValidUuid } from "@/lib/spaces";
+import { getSpaceActorAccess, isValidUuid } from "@/lib/spaces";
 
 export const dynamic = "force-dynamic";
 
@@ -12,20 +11,15 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string; fileId: string }> }
 ) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch (error) {
-    if (error instanceof AuthError) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: error.status }
-      );
-    }
-    throw error;
+  const { id: spaceId, fileId } = await context.params;
+  const { authenticated, access } = await getSpaceActorAccess(spaceId);
+  if (!authenticated) {
+    return NextResponse.json(
+      { error: "로그인이 필요합니다." },
+      { status: 401 }
+    );
   }
 
-  const { id: spaceId, fileId } = await context.params;
   if (!isValidUuid(spaceId) || !isValidUuid(fileId)) {
     return NextResponse.json(
       { error: "올바르지 않은 스페이스 또는 파일 ID입니다." },
@@ -33,7 +27,6 @@ export async function GET(
     );
   }
 
-  const access = await getSpaceAccess(user, spaceId);
   if (!access || !access.permissions.canView) {
     return NextResponse.json(
       { error: "파일 조회 권한이 없습니다." },
