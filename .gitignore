@@ -11,6 +11,7 @@ node_modules/
 out/
 dist/
 build/
+public/pdf.worker.min.mjs
 .turbo/
 .vercel/
 *.tsbuildinfo

@@ -13,6 +13,7 @@ import {
 import type { PreviewStatus, UserRole } from "@/db/schema";
 import type { FileSummary, FolderSummary } from "@/lib/files";
 import type { SpaceRole, SpaceSummary } from "@/lib/spaces";
+import { FilePreviewViewer } from "@/components/file-preview-viewer";
 
 interface WorkbenchUser {
   id: string;
@@ -72,6 +73,8 @@ const OFFICE_EXTENSIONS = new Set([
   "xlsx",
   "ppt",
   "pptx",
+  "odt",
+  "csv",
   "hwp",
   "hwpx",
 ]);
@@ -147,20 +150,6 @@ function formatBytes(bytes: number): string {
     unitIndex += 1;
   }
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
-}
-
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return new Intl.DateTimeFormat("ko-KR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
 }
 
 async function readAllDirectoryEntries(
@@ -299,7 +288,14 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
   const activeSpaceId = selectedSpace?.id ?? null;
   const canViewFiles = selectedSpace?.permissions.canView ?? false;
   const canUploadFiles = selectedSpace?.permissions.canUpload ?? false;
+  const canDownloadFiles = selectedSpace?.permissions.canDownload ?? false;
   const canDeleteFiles = selectedSpace?.permissions.canDelete ?? false;
+
+  const handleFileUpdated = useCallback((updated: FileSummary) => {
+    setFileItems((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+  }, []);
 
   const activeSpaceIdRef = useRef<string | null>(activeSpaceId);
   const currentFolderIdRef = useRef<string | null>(currentFolderId);
@@ -1153,17 +1149,18 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
               </div>
             </>
           ) : (
-            <div
-              className={
-                isDragOver
-                  ? "explorer-shell explorer-shell-dragover"
-                  : "explorer-shell"
-              }
-              onDragEnter={handleDragEnter}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-            >
+            <div className="workbench-split">
+              <div
+                className={
+                  isDragOver
+                    ? "explorer-shell explorer-shell-dragover"
+                    : "explorer-shell"
+                }
+                onDragEnter={handleDragEnter}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
               {/* Hidden file/folder inputs */}
               <input
                 ref={fileInputRef}
@@ -1483,27 +1480,6 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                 </div>
               </div>
 
-              {activeFile ? (
-                <div className="explorer-detail" aria-label="선택된 파일 정보">
-                  <div className="explorer-detail-head">
-                    <span className="explorer-detail-name">
-                      {activeFile.name}
-                    </span>
-                    <span className="mono text-muted">
-                      {formatBytes(activeFile.sizeBytes)}
-                    </span>
-                  </div>
-                  <div className="explorer-detail-meta mono">
-                    <span>
-                      EXT: {activeFile.extension ? `.${activeFile.extension}` : "없음"}
-                    </span>
-                    <span>MIME: {activeFile.mimeType}</span>
-                    <span>PREVIEW: {activeFile.previewStatus}</span>
-                    <span>업로드: {formatDateTime(activeFile.createdAt)}</span>
-                  </div>
-                </div>
-              ) : null}
-
               {isDragOver && canUploadFiles ? (
                 <div className="explorer-drop-overlay" aria-hidden="true">
                   <div className="explorer-drop-box">
@@ -1514,6 +1490,31 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                   </div>
                 </div>
               ) : null}
+              </div>
+
+              {activeFile && activeSpaceId ? (
+                <FilePreviewViewer
+                  spaceId={activeSpaceId}
+                  file={activeFile}
+                  canDownload={canDownloadFiles}
+                  onFileUpdated={handleFileUpdated}
+                />
+              ) : (
+                <div
+                  className="preview-panel preview-panel-empty"
+                  aria-label="미리보기 대기 영역"
+                >
+                  <div className="preview-state-card">
+                    <div className="preview-state-title">
+                      파일을 선택해 미리보기를 확인하세요
+                    </div>
+                    <p className="text-muted">
+                      PDF, Office 문서, 2D CAD 도면, 이미지, 텍스트 파일을 클릭하면
+                      이 캔버스에 인라인 미리보기가 표시됩니다.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

@@ -1,5 +1,6 @@
 import {
   DeleteObjectsCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutBucketCorsCommand,
   PutObjectCommand,
@@ -137,6 +138,12 @@ export interface StorageObjectHead {
   contentType: string | null;
 }
 
+export interface StorageObjectStream {
+  stream: ReadableStream<Uint8Array>;
+  contentLength: number | null;
+  contentType: string | null;
+}
+
 function isNotFoundError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
     return false;
@@ -173,6 +180,37 @@ export async function headStorageObject(
 
     return {
       contentLength: response.ContentLength ?? 0,
+      contentType: response.ContentType ?? null,
+    };
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function getStorageObjectStream(
+  key: string
+): Promise<StorageObjectStream | null> {
+  const client = getStorageClient();
+  const bucket = getStorageBucket();
+
+  try {
+    const response = await client.send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+
+    if (!response.Body) {
+      return null;
+    }
+
+    return {
+      stream: response.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+      contentLength: response.ContentLength ?? null,
       contentType: response.ContentType ?? null,
     };
   } catch (error) {

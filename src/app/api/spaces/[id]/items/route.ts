@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { files, folders } from "@/db/schema";
+import { files, folders, users } from "@/db/schema";
 import { AuthError, requireUser } from "@/lib/auth";
 import {
   collectDescendantFolderIds,
@@ -86,8 +86,12 @@ export async function GET(
       )
       .orderBy(asc(folders.name)),
     db
-      .select()
+      .select({
+        file: files,
+        uploaderName: users.name,
+      })
       .from(files)
+      .leftJoin(users, eq(files.uploadedBy, users.id))
       .where(
         and(
           eq(files.spaceId, spaceId),
@@ -104,7 +108,12 @@ export async function GET(
       currentFolder: currentFolder ? toFolderSummary(currentFolder) : null,
       ancestors,
       folders: childFolders.map(toFolderSummary),
-      files: childFiles.map(toFileSummary),
+      files: childFiles.map((row) =>
+        toFileSummary(row.file, {
+          uploaderName: row.uploaderName ?? null,
+          folderPath: currentFolder?.path ?? null,
+        })
+      ),
     },
     { status: 200 }
   );

@@ -48,7 +48,14 @@ export interface FileSummary {
   previewKey: string | null;
   previewStatus: PreviewStatus;
   uploadedBy: string | null;
+  uploaderName: string | null;
+  folderPath: string | null;
   createdAt: string;
+}
+
+export interface FileSummaryExtras {
+  uploaderName?: string | null;
+  folderPath?: string | null;
 }
 
 export function toFolderSummary(row: FolderRow): FolderSummary {
@@ -63,7 +70,10 @@ export function toFolderSummary(row: FolderRow): FolderSummary {
   };
 }
 
-export function toFileSummary(row: FileRow): FileSummary {
+export function toFileSummary(
+  row: FileRow,
+  extras?: FileSummaryExtras
+): FileSummary {
   return {
     id: row.id,
     spaceId: row.spaceId,
@@ -76,6 +86,8 @@ export function toFileSummary(row: FileRow): FileSummary {
     previewKey: row.previewKey,
     previewStatus: row.previewStatus,
     uploadedBy: row.uploadedBy,
+    uploaderName: extras?.uploaderName ?? null,
+    folderPath: extras?.folderPath ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
