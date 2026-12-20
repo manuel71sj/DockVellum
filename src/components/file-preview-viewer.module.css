@@ -1,0 +1,44 @@
+.fullscreenDialog {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  overflow: hidden;
+}
+
+.fullscreenDialog:not([open]) {
+  display: none;
+}
+
+.fullscreenDialog::backdrop {
+  background: transparent;
+}
+
+.fullscreenPdfViewport {
+  touch-action: none;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
+.touchHint {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .fullscreenSearchInput:global(.preview-search-input) {
+    font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .desktopHint {
+    display: none;
+  }
+
+  .touchHint {
+    display: inline;
+  }
+}

@@ -285,6 +285,7 @@ export function SpaceFileExplorer({
     () => new Set()
   );
   const [activeFileId, setActiveFileId] = useState<string | null>(null);
+  const [isSelecting, setIsSelecting] = useState(false);
 
   const [isNewFolderOpen, setIsNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -814,10 +815,14 @@ export function SpaceFileExplorer({
     totalItemCount > 0 && selectedTotalCount === totalItemCount;
   const showSelectionControls = canDownloadFiles || canDeleteFiles;
 
+  function clearSelection() {
+    setSelectedFolderIds(new Set());
+    setSelectedFileIds(new Set());
+  }
+
   function toggleSelectAll() {
     if (isAllSelected) {
-      setSelectedFolderIds(new Set());
-      setSelectedFileIds(new Set());
+      clearSelection();
       return;
     }
     setSelectedFolderIds(new Set(folderItems.map((folder) => folder.id)));
@@ -973,7 +978,7 @@ export function SpaceFileExplorer({
                 </button>
                 <button
                   type="button"
-                  className="btn btn-xs btn-pri"
+                  className="btn btn-xs btn-pri explorer-upload"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadProgress !== null}
                 >
@@ -990,32 +995,49 @@ export function SpaceFileExplorer({
               </>
             ) : null}
 
-            {canDownloadFiles && selectedTotalCount > 0 ? (
+            {showSelectionControls && totalItemCount > 0 ? (
               <button
                 type="button"
-                className="btn btn-xs btn-pri"
-                onClick={handleDownloadZipSelectedItems}
-                disabled={isDownloadingZip || isDeletingItems}
+                className="btn btn-xs explorer-selection-toggle"
+                aria-pressed={isSelecting || selectedTotalCount > 0}
+                onClick={() => {
+                  if (isSelecting || selectedTotalCount > 0) {
+                    clearSelection();
+                    setIsSelecting(false);
+                  } else {
+                    setIsSelecting(true);
+                  }
+                }}
               >
-                {isDownloadingZip
-                  ? "ZIP 생성 중..."
-                  : `ZIP 다운로드 (${selectedTotalCount})`}
-              </button>
-            ) : null}
-
-            {canDeleteFiles && selectedTotalCount > 0 ? (
-              <button
-                type="button"
-                className="btn btn-xs btn-danger"
-                onClick={handleDeleteSelectedItems}
-                disabled={isDeletingItems || isDownloadingZip}
-              >
-                {isDeletingItems
-                  ? "삭제 중..."
-                  : `선택 삭제 (${selectedTotalCount})`}
+                {isSelecting || selectedTotalCount > 0 ? "선택 종료" : "다중 선택"}
               </button>
             ) : null}
           </div>
+
+          {showSelectionControls && selectedTotalCount > 0 ? (
+            <div className="explorer-selection-actions" role="group" aria-label="선택한 항목 작업">
+              {canDownloadFiles ? (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-pri"
+                  onClick={handleDownloadZipSelectedItems}
+                  disabled={isDownloadingZip || isDeletingItems}
+                >
+                  {isDownloadingZip ? "ZIP 생성 중..." : `ZIP 다운로드 (${selectedTotalCount})`}
+                </button>
+              ) : null}
+              {canDeleteFiles ? (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-danger"
+                  onClick={handleDeleteSelectedItems}
+                  disabled={isDeletingItems || isDownloadingZip}
+                >
+                  {isDeletingItems ? "삭제 중..." : `선택 삭제 (${selectedTotalCount})`}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {isNewFolderOpen && canUploadFiles ? (
@@ -1073,7 +1095,11 @@ export function SpaceFileExplorer({
           </div>
         ) : null}
 
-        <div className="explorer-table" role="table" aria-label="파일 목록">
+        <div
+          className={isSelecting || selectedTotalCount > 0 ? "explorer-table explorer-table-selecting" : "explorer-table"}
+          role="table"
+          aria-label="파일 목록"
+        >
           <div className="explorer-row explorer-row-head" role="row">
             <div className="explorer-cell-check" role="columnheader">
               {showSelectionControls ? (
@@ -1087,7 +1113,7 @@ export function SpaceFileExplorer({
               ) : null}
             </div>
             <div role="columnheader">이름</div>
-            <div role="columnheader">유형 / 상태</div>
+            <div className="explorer-cell-badges" role="columnheader">유형 / 상태</div>
             <div className="explorer-cell-size" role="columnheader">
               크기
             </div>

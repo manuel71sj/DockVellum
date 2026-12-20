@@ -706,66 +706,27 @@ export function SpaceSharePanel({ spaceId, spaceName }: SpaceSharePanelProps) {
                         <span className="user-name">{member.name}</span>
                         <span className="user-email mono">{member.email}</span>
                       </div>
-                      <div className="share-check-cell" role="cell">
-                        <input
-                          type="checkbox"
-                          checked={member.canView}
-                          disabled={updatingMemberId !== null}
-                          onChange={(event) =>
-                            handleToggleMemberPerm(
-                              member,
-                              "canView",
-                              event.target.checked
-                            )
-                          }
-                          aria-label={`${member.name} 조회 권한`}
-                        />
-                      </div>
-                      <div className="share-check-cell" role="cell">
-                        <input
-                          type="checkbox"
-                          checked={member.canUpload}
-                          disabled={updatingMemberId !== null}
-                          onChange={(event) =>
-                            handleToggleMemberPerm(
-                              member,
-                              "canUpload",
-                              event.target.checked
-                            )
-                          }
-                          aria-label={`${member.name} 업로드 권한`}
-                        />
-                      </div>
-                      <div className="share-check-cell" role="cell">
-                        <input
-                          type="checkbox"
-                          checked={member.canDownload}
-                          disabled={updatingMemberId !== null}
-                          onChange={(event) =>
-                            handleToggleMemberPerm(
-                              member,
-                              "canDownload",
-                              event.target.checked
-                            )
-                          }
-                          aria-label={`${member.name} 다운로드 권한`}
-                        />
-                      </div>
-                      <div className="share-check-cell" role="cell">
-                        <input
-                          type="checkbox"
-                          checked={member.canDelete}
-                          disabled={updatingMemberId !== null}
-                          onChange={(event) =>
-                            handleToggleMemberPerm(
-                              member,
-                              "canDelete",
-                              event.target.checked
-                            )
-                          }
-                          aria-label={`${member.name} 삭제 권한`}
-                        />
-                      </div>
+                      {([
+                        ["canView", "조회"],
+                        ["canUpload", "업로드"],
+                        ["canDownload", "다운로드"],
+                        ["canDelete", "삭제"],
+                      ] as const).map(([permission, label]) => (
+                        <div key={permission} role="cell">
+                          <label className="share-check-cell">
+                            <input
+                              type="checkbox"
+                              checked={member[permission]}
+                              disabled={updatingMemberId !== null}
+                              onChange={(event) =>
+                                handleToggleMemberPerm(member, permission, event.target.checked)
+                              }
+                              aria-label={`${member.name} ${label} 권한`}
+                            />
+                            <span className="share-check-label">{label}</span>
+                          </label>
+                        </div>
+                      ))}
                       <div role="cell">
                         <button
                           type="button"

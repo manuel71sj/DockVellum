@@ -76,7 +76,7 @@ export function GuestEnterForm({
   }
 
   return (
-    <div className="canvas-card">
+    <div className="canvas-card guest-entry-card">
       <div className="space-card-head">
         <h1>{spaceName}</h1>
         <span className="pill-amber">GUEST SHARE</span>
@@ -125,6 +125,9 @@ export function GuestEnterForm({
             onChange={(event) => setEmail(event.target.value)}
             placeholder="guest@partner.com"
             autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="next"
             required
             disabled={isSubmitting}
           />
@@ -141,6 +144,7 @@ export function GuestEnterForm({
             onChange={(event) => setPassword(event.target.value)}
             placeholder="공유받은 비밀번호 입력"
             autoComplete="current-password"
+            enterKeyHint="go"
             required
             disabled={isSubmitting}
           />

@@ -9,6 +9,7 @@ import type { SpaceRole, SpaceSummary } from "@/lib/spaces";
 import {
   formatAuditTimestamp,
   getAuditActionMeta,
+  getAuditActorMeta,
   SpaceAuditPanel,
 } from "@/components/space-audit-panel";
 import { SpaceFileExplorer } from "@/components/space-file-explorer";
@@ -143,6 +144,18 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
   const handleFolderChange = useCallback((folder: FolderSummary | null) => {
     setCurrentFolder(folder);
   }, []);
+
+  function selectSpace(space: SpaceSummary) {
+    if (activeSpaceId === space.id) {
+      return;
+    }
+    setSelectedSpaceId(space.id);
+    setItemCounts({ folders: 0, files: 0 });
+    setCurrentFolder(null);
+    if (space.role !== "OWNER" && user.role !== "ADMIN") {
+      setActiveTab("explorer");
+    }
+  }
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -342,7 +355,39 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
             </form>
           ) : null}
 
-          <div className="space-list" role="list" aria-label="내 스페이스 목록">
+          {selectedSpace ? (
+            <div className="mobile-space-picker">
+              <select
+                className="input"
+                aria-label="스페이스 선택"
+                value={selectedSpace.id}
+                onChange={(event) => {
+                  const space = spaces.find((item) => item.id === event.target.value);
+                  if (space) selectSpace(space);
+                }}
+              >
+                {spaces.map((space) => (
+                  <option key={space.id} value={space.id}>{space.name}</option>
+                ))}
+              </select>
+              {canManageSpace ? (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-danger"
+                  disabled={deletingId !== null}
+                  onClick={() => handleDeleteSpace(selectedSpace)}
+                >
+                  {deletingId === selectedSpace.id ? "삭제 중..." : "스페이스 삭제"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div
+            className={selectedSpace ? "space-list space-list-desktop" : "space-list"}
+            role="list"
+            aria-label="내 스페이스 목록"
+          >
             {spaces.length === 0 ? (
               <div className="space-empty">
                 {canCreate
@@ -369,19 +414,7 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                       type="button"
                       className="space-item-select"
                       aria-current={isSelected ? "true" : undefined}
-                      onClick={() => {
-                        if (activeSpaceId !== space.id) {
-                          setSelectedSpaceId(space.id);
-                          setItemCounts({ folders: 0, files: 0 });
-                          setCurrentFolder(null);
-                          if (
-                            space.role !== "OWNER" &&
-                            user.role !== "ADMIN"
-                          ) {
-                            setActiveTab("explorer");
-                          }
-                        }
-                      }}
+                      onClick={() => selectSpace(space)}
                     >
                       <div className="space-item-head">
                         <span className="space-item-name">{space.name}</span>
@@ -637,10 +670,14 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                 <ul className="audit-stream-list" aria-label="최근 감사 로그">
                   {recentAuditLogs.map((log) => {
                     const actionMeta = getAuditActionMeta(log.action);
+                    const actorMeta = getAuditActorMeta(log.actorType);
                     return (
                       <li key={log.id} className="audit-stream-item">
                         <span className="mono text-muted audit-stream-time">
                           {formatAuditTimestamp(log.createdAt)}
+                        </span>
+                        <span className={`audit-stream-type ${actorMeta.className}`}>
+                          {actorMeta.label}
                         </span>
                         <span className={actionMeta.className}>
                           {actionMeta.label}

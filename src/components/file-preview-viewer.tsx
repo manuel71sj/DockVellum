@@ -2,13 +2,15 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
-  type PointerEvent,
+  type KeyboardEvent,
 } from "react";
 import type { PreviewStatus } from "@/db/schema";
 import type { FileSummary } from "@/lib/files";
-import { PdfCanvasViewer } from "@/components/pdf-canvas-viewer";
+import { PdfCanvasViewer, usePreviewGestures } from "@/components/pdf-canvas-viewer";
+import styles from "./file-preview-viewer.module.css";
 
 interface FilePreviewViewerProps {
   spaceId: string;
@@ -144,31 +146,32 @@ function formatDateTime(iso: string): string {
 }
 
 function clampImageScale(value: number): number {
-  return Math.min(
-    IMAGE_MAX_SCALE,
-    Math.max(IMAGE_MIN_SCALE, Math.round(value * 100) / 100)
-  );
+  return Math.min(IMAGE_MAX_SCALE, Math.max(IMAGE_MIN_SCALE, value));
+}
+
+function applyImageView(
+  image: HTMLImageElement | null,
+  { x, y, scale }: { x: number; y: number; scale: number }
+) {
+  if (image) {
+    image.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  }
 }
 
 function ImagePanZoomViewer({
   url,
   fileName,
+  isFullscreen,
 }: {
   url: string;
   fileName: string;
+  isFullscreen: boolean;
 }) {
   const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
   const [hasError, setHasError] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const dragStartRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-  } | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const viewRef = useRef({ x: 0, y: 0, scale: 1 });
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -179,7 +182,10 @@ function ImagePanZoomViewer({
     function onNativeWheel(event: globalThis.WheelEvent) {
       event.preventDefault();
       const delta = event.deltaY < 0 ? IMAGE_SCALE_STEP : -IMAGE_SCALE_STEP;
-      setScale((prev) => clampImageScale(prev + delta));
+      const view = viewRef.current;
+      view.scale = clampImageScale(view.scale + delta);
+      applyImageView(imageRef.current, view);
+      setScale(view.scale);
     }
 
     el.addEventListener("wheel", onNativeWheel, { passive: false });
@@ -188,53 +194,71 @@ function ImagePanZoomViewer({
     };
   }, []);
 
-  function handleZoomOut() {
-    setScale((prev) => clampImageScale(prev - IMAGE_SCALE_STEP));
-  }
-
-  function handleZoomIn() {
-    setScale((prev) => clampImageScale(prev + IMAGE_SCALE_STEP));
+  function changeZoom(delta: number) {
+    const view = viewRef.current;
+    view.scale = clampImageScale(view.scale + delta);
+    applyImageView(imageRef.current, view);
+    setScale(view.scale);
   }
 
   function handleResetView() {
+    viewRef.current = { x: 0, y: 0, scale: 1 };
+    applyImageView(imageRef.current, viewRef.current);
     setScale(1);
-    setOffset({ x: 0, y: 0 });
   }
 
-  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) {
-      return;
+  function handleViewportKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const view = viewRef.current;
+    const step = 40;
+    switch (event.key) {
+      case "ArrowLeft":
+        view.x += step;
+        break;
+      case "ArrowRight":
+        view.x -= step;
+        break;
+      case "ArrowUp":
+        view.y += step;
+        break;
+      case "ArrowDown":
+        view.y -= step;
+        break;
+      default:
+        return;
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragStartRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: offset.x,
-      originY: offset.y,
-    };
-    setIsDragging(true);
+    event.preventDefault();
+    applyImageView(imageRef.current, view);
   }
 
-  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragStartRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    setOffset({
-      x: drag.originX + (event.clientX - drag.startX),
-      y: drag.originY + (event.clientY - drag.startY),
-    });
-  }
-
-  function handlePointerEnd(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragStartRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    dragStartRef.current = null;
-    setIsDragging(false);
-  }
+  const gestureHandlers = usePreviewGestures({
+    allowDrag: true,
+    allowPinch: isFullscreen,
+    onStart(surface) {
+      surface.classList.add("preview-image-viewport-dragging");
+    },
+    onMove(surface, fromX, fromY, toX, toY, ratio) {
+      const view = viewRef.current;
+      if (ratio !== 1) {
+        const nextScale = clampImageScale(view.scale * ratio);
+        if (nextScale !== view.scale) {
+          const bounds = surface.getBoundingClientRect();
+          const change = 1 - nextScale / view.scale;
+          view.x += (fromX - bounds.left - bounds.width / 2 - view.x) * change;
+          view.y += (fromY - bounds.top - bounds.height / 2 - view.y) * change;
+          view.scale = nextScale;
+        }
+      }
+      view.x += toX - fromX;
+      view.y += toY - fromY;
+      applyImageView(imageRef.current, view);
+    },
+    onEnd(surface) {
+      surface.classList.remove("preview-image-viewport-dragging");
+      if (viewRef.current.scale !== scale) {
+        setScale(viewRef.current.scale);
+      }
+    },
+  });
 
   if (hasError) {
     return (
@@ -254,7 +278,7 @@ function ImagePanZoomViewer({
           <button
             type="button"
             className="btn btn-xs"
-            onClick={handleZoomOut}
+            onClick={() => changeZoom(-IMAGE_SCALE_STEP)}
             disabled={scale <= IMAGE_MIN_SCALE}
             aria-label="축소"
           >
@@ -266,7 +290,7 @@ function ImagePanZoomViewer({
           <button
             type="button"
             className="btn btn-xs"
-            onClick={handleZoomIn}
+            onClick={() => changeZoom(IMAGE_SCALE_STEP)}
             disabled={scale >= IMAGE_MAX_SCALE}
             aria-label="확대"
           >
@@ -280,32 +304,32 @@ function ImagePanZoomViewer({
             맞춤
           </button>
         </div>
-        <span className="preview-hint mono text-muted">
+        <span className={`preview-hint mono text-muted${isFullscreen ? ` ${styles.desktopHint}` : ""}`}>
           드래그 이동 · 휠 확대/축소
         </span>
+        {isFullscreen ? (
+          <span className={`preview-hint mono text-muted ${styles.touchHint}`}>
+            한 손가락으로 이동 · 두 손가락으로 확대/축소
+          </span>
+        ) : null}
       </div>
 
       <div
         ref={viewportRef}
-        className={
-          isDragging
-            ? "preview-image-viewport preview-image-viewport-dragging"
-            : "preview-image-viewport"
-        }
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
+        className="preview-image-viewport"
+        role="region"
+        aria-label={`${fileName} 이미지 보기`}
+        tabIndex={0}
+        onKeyDown={handleViewportKeyDown}
+        {...gestureHandlers}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
+          ref={imageRef}
           src={url}
           alt={fileName}
           draggable={false}
           className="preview-image-asset"
-          style={{
-            transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
-          }}
           onError={() => setHasError(true)}
         />
       </div>
@@ -426,6 +450,8 @@ export function FilePreviewViewer({
   onFileUpdated,
 }: FilePreviewViewerProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   const mode = resolvePreviewMode(file);
   const badge = getPreviewBadge(mode, file);
@@ -491,22 +517,17 @@ export function FilePreviewViewer({
     };
   }, [spaceId, file.id, file.previewStatus, file.previewKey, mode, onFileUpdated]);
 
-  useEffect(() => {
-    if (!isFullscreen) {
-      return;
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (isFullscreen && dialog && !dialog.open) {
+      dialog.showModal();
     }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsFullscreen(false);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
   }, [isFullscreen]);
+
+  function handleFullscreenClose() {
+    setIsFullscreen(false);
+    fullscreenButtonRef.current?.focus({ preventScroll: true });
+  }
 
   function renderViewerBody(keyPrefix: string) {
     if (mode === "pdf") {
@@ -515,6 +536,7 @@ export function FilePreviewViewer({
           key={`${keyPrefix}-${previewUrl}`}
           url={previewUrl}
           fileName={file.name}
+          isFullscreen={isFullscreen}
         />
       );
     }
@@ -525,6 +547,7 @@ export function FilePreviewViewer({
           key={`${keyPrefix}-${previewUrl}`}
           url={previewUrl}
           fileName={file.name}
+          isFullscreen={isFullscreen}
         />
       );
     }
@@ -603,8 +626,10 @@ export function FilePreviewViewer({
               </a>
             ) : null}
             <button
+              ref={fullscreenButtonRef}
               type="button"
               className="btn btn-xs"
+              aria-haspopup="dialog"
               onClick={() => setIsFullscreen(true)}
             >
               전체 화면
@@ -618,11 +643,11 @@ export function FilePreviewViewer({
       </div>
 
       {isFullscreen ? (
-        <div
-          className="preview-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
+        <dialog
+          ref={dialogRef}
+          className={`preview-modal-backdrop ${styles.fullscreenDialog}`}
           aria-label={`${file.name} 전체 화면 미리보기`}
+          onClose={handleFullscreenClose}
         >
           <div className="preview-modal">
             <div className="preview-modal-canvas">
@@ -637,7 +662,7 @@ export function FilePreviewViewer({
                   <button
                     type="button"
                     className="btn btn-xs"
-                    onClick={() => setIsFullscreen(false)}
+                    onClick={() => dialogRef.current?.close()}
                   >
                     닫기 (ESC)
                   </button>
@@ -667,7 +692,7 @@ export function FilePreviewViewer({
               ) : null}
             </aside>
           </div>
-        </div>
+        </dialog>
       ) : null}
     </>
   );

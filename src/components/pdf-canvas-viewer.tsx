@@ -1,19 +1,140 @@
 "use client";
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent,
+} from "react";
+import styles from "./file-preview-viewer.module.css";
 
 interface PdfCanvasViewerProps {
   url: string;
   fileName: string;
+  isFullscreen: boolean;
 }
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 3.0;
 const SCALE_STEP = 0.25;
+const TOUCH_POINTER_QUERY = "(any-pointer: coarse)";
+const MAX_TOUCH_CANVAS_SIDE = 4096;
 
-function clampScale(value: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(value * 100) / 100));
+function clampScale(value: number, minimum = MIN_SCALE): number {
+  return Math.min(MAX_SCALE, Math.max(minimum, value));
+}
+
+function sizeCanvas(canvas: HTMLCanvasElement, width: number, height: number) {
+  canvas.style.width = `${Math.max(1, Math.floor(width))}px`;
+  canvas.style.height = `${Math.max(1, Math.floor(height))}px`;
+}
+
+interface PreviewGestureOptions {
+  allowDrag: boolean;
+  allowPinch: boolean;
+  onMove: (
+    surface: HTMLDivElement,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    ratio: number
+  ) => void;
+  onStart?: (surface: HTMLDivElement) => void;
+  onEnd: (surface: HTMLDivElement) => void;
+}
+
+export function usePreviewGestures({
+  allowDrag,
+  allowPinch,
+  onMove,
+  onStart,
+  onEnd,
+}: PreviewGestureOptions) {
+  const pointers = useRef<{ id: number; type: string; x: number; y: number }[]>([]);
+
+  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+    const active = pointers.current;
+    const isTouch = event.pointerType === "touch";
+    if (
+      event.button !== 0 ||
+      (!allowDrag && !(allowPinch && isTouch)) ||
+      active.length === 2 ||
+      (active.length === 1 &&
+        !(allowPinch && isTouch && active[0].type === "touch"))
+    ) {
+      return;
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (active.length === 0) {
+      onStart?.(event.currentTarget);
+    }
+    active.push({
+      id: event.pointerId,
+      type: event.pointerType,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+    const first = pointers.current[0];
+    const second = pointers.current[1];
+    const pointer = first?.id === event.pointerId
+      ? first
+      : second?.id === event.pointerId ? second : null;
+    if (!pointer || (event.clientX === pointer.x && event.clientY === pointer.y)) {
+      return;
+    }
+
+    const { x: fromX, y: fromY } = pointer;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    const other = pointer === first ? second : first;
+    if (!other) {
+      onMove(event.currentTarget, fromX, fromY, pointer.x, pointer.y, 1);
+      return;
+    }
+
+    const fromDistance = Math.hypot(fromX - other.x, fromY - other.y);
+    const toDistance = Math.hypot(pointer.x - other.x, pointer.y - other.y);
+    onMove(
+      event.currentTarget,
+      (fromX + other.x) / 2,
+      (fromY + other.y) / 2,
+      (pointer.x + other.x) / 2,
+      (pointer.y + other.y) / 2,
+      Math.max(1, toDistance) / Math.max(1, fromDistance)
+    );
+  }
+
+  function handlePointerEnd(event: PointerEvent<HTMLDivElement>) {
+    const active = pointers.current;
+    const index = active.findIndex(({ id }) => id === event.pointerId);
+    if (index === -1) {
+      return;
+    }
+
+    if (event.type === "pointerup") {
+      handlePointerMove(event);
+    }
+    // The remaining pointer keeps its last position as the next pan origin.
+    active.splice(index, 1);
+    if (active.length === 0) {
+      onEnd(event.currentTarget);
+    }
+  }
+
+  return {
+    onPointerDown: handlePointerDown,
+    onPointerMove: handlePointerMove,
+    onPointerUp: handlePointerEnd,
+    onPointerCancel: handlePointerEnd,
+    onLostPointerCapture: handlePointerEnd,
+  };
 }
 
 function isCancelledRenderError(error: unknown): boolean {
@@ -24,16 +145,20 @@ function isCancelledRenderError(error: unknown): boolean {
   return name === "RenderingCancelledException" || name === "AbortException";
 }
 
-export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
+export function PdfCanvasViewer({ url, fileName, isFullscreen }: PdfCanvasViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pageViewRef = useRef<{ width: number; height: number; scale: number } | null>(null);
+  const hasPinchZoomRef = useRef(false);
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [pageNumber, setPageNumber] = useState(1);
   const [scale, setScale] = useState(1);
+  const [minimumScale, setMinimumScale] = useState(MIN_SCALE);
   const [isFitWidth, setIsFitWidth] = useState(true);
   const [fitTrigger, setFitTrigger] = useState(0);
+  const manualScale = isFitWidth ? null : scale;
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRendering, setIsRendering] = useState(false);
@@ -105,6 +230,24 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
   }, [url]);
 
   useEffect(() => {
+    const container = containerRef.current;
+    if (!pdfDoc || !isFitWidth || !container) {
+      return;
+    }
+
+    let lastWidth = container.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const width = container.clientWidth;
+      if (width !== lastWidth) {
+        lastWidth = width;
+        setFitTrigger((prev) => prev + 1);
+      }
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [pdfDoc, isFitWidth]);
+
+  useEffect(() => {
     if (!pdfDoc || pageNumber < 1 || pageNumber > pdfDoc.numPages) {
       return;
     }
@@ -132,28 +275,40 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
         setIsRendering(true);
 
         const baseViewport = page.getViewport({ scale: 1 });
-        let effectiveScale = scale;
-
-        if (isFitWidth && containerRef.current) {
-          const availableWidth = Math.max(
-            240,
-            containerRef.current.clientWidth - 32
-          );
-          effectiveScale = clampScale(availableWidth / baseViewport.width);
-          if (Math.abs(effectiveScale - scale) > 0.01) {
-            setScale(effectiveScale);
-            setIsRendering(false);
-            return;
-          }
+        const useTouchCanvasLimit = isFullscreen && window.matchMedia(TOUCH_POINTER_QUERY).matches;
+        const container = containerRef.current;
+        let fitScale = 1;
+        if (container) {
+          const style = getComputedStyle(container);
+          const availableWidth = container.clientWidth -
+            parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+          fitScale = Math.min(MAX_SCALE, Math.max(1, availableWidth) / baseViewport.width);
         }
 
-        const viewport = page.getViewport({ scale: effectiveScale });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const effectiveScale = manualScale ?? fitScale;
+        if (manualScale === null) {
+          setScale(effectiveScale);
+        }
+        setMinimumScale(Math.min(MIN_SCALE, fitScale));
 
+        const viewport = page.getViewport({ scale: effectiveScale });
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (useTouchCanvasLimit) {
+          dpr = Math.min(dpr, MAX_TOUCH_CANVAS_SIDE / Math.max(viewport.width, viewport.height));
+        }
+
+        // A pending raster render must not reset the dimensions of an active pinch.
+        const displayScale = hasPinchZoomRef.current
+          ? pageViewRef.current?.scale ?? effectiveScale
+          : effectiveScale;
+        pageViewRef.current = {
+          width: baseViewport.width,
+          height: baseViewport.height,
+          scale: displayScale,
+        };
+        sizeCanvas(canvas, baseViewport.width * displayScale, baseViewport.height * displayScale);
         canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
         canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
 
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
         context.clearRect(0, 0, viewport.width, viewport.height);
@@ -185,7 +340,45 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
         renderTask.cancel();
       }
     };
-  }, [pdfDoc, pageNumber, scale, isFitWidth, fitTrigger]);
+  }, [pdfDoc, pageNumber, manualScale, fitTrigger, isFullscreen]);
+
+  const gestureHandlers = usePreviewGestures({
+    allowDrag: false,
+    allowPinch: isFullscreen,
+    onMove(container, fromX, fromY, toX, toY, ratio) {
+      const canvas = canvasRef.current;
+      const view = pageViewRef.current;
+      if (ratio !== 1 && canvas && view) {
+        const nextScale = clampScale(view.scale * ratio, minimumScale);
+        if (nextScale !== view.scale) {
+          const before = canvas.getBoundingClientRect();
+          view.scale = nextScale;
+          hasPinchZoomRef.current = true;
+          // Resize the existing bitmap first, then keep the pinch midpoint over the same page point.
+          sizeCanvas(canvas, view.width * nextScale, view.height * nextScale);
+          const after = canvas.getBoundingClientRect();
+          container.scrollBy(
+            after.left + (fromX - before.left) * (after.width / before.width) - toX,
+            after.top + (fromY - before.top) * (after.height / before.height) - toY
+          );
+          return;
+        }
+      }
+      container.scrollBy(fromX - toX, fromY - toY);
+    },
+    onEnd() {
+      if (!hasPinchZoomRef.current) {
+        return;
+      }
+
+      hasPinchZoomRef.current = false;
+      const nextScale = pageViewRef.current?.scale;
+      if (nextScale !== undefined && nextScale !== scale) {
+        setIsFitWidth(false);
+        setScale(nextScale);
+      }
+    },
+  });
 
   function handlePrevPage() {
     setPageNumber((prev) => Math.max(1, prev - 1));
@@ -197,12 +390,12 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
 
   function handleZoomOut() {
     setIsFitWidth(false);
-    setScale((prev) => clampScale(prev - SCALE_STEP));
+    setScale((prev) => clampScale(prev - SCALE_STEP, minimumScale));
   }
 
   function handleZoomIn() {
     setIsFitWidth(false);
-    setScale((prev) => clampScale(prev + SCALE_STEP));
+    setScale((prev) => clampScale(prev + SCALE_STEP, minimumScale));
   }
 
   function handleFitWidth() {
@@ -330,7 +523,7 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
             type="button"
             className="btn btn-xs"
             onClick={handleZoomOut}
-            disabled={scale <= MIN_SCALE}
+            disabled={scale <= minimumScale}
             aria-label="축소"
           >
             −
@@ -363,7 +556,7 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
         >
           <input
             type="search"
-            className="input preview-search-input"
+            className={`input preview-search-input${isFullscreen ? ` ${styles.fullscreenSearchInput}` : ""}`}
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="본문 검색..."
@@ -408,7 +601,14 @@ export function PdfCanvasViewer({ url, fileName }: PdfCanvasViewerProps) {
         </form>
       </div>
 
-      <div ref={containerRef} className="preview-pdf-viewport">
+      <div
+        ref={containerRef}
+        className={`preview-pdf-viewport${isFullscreen ? ` ${styles.fullscreenPdfViewport}` : ""}`}
+        role="region"
+        aria-label={`${fileName} PDF 보기`}
+        tabIndex={0}
+        {...gestureHandlers}
+      >
         <div className="preview-pdf-canvas-wrap">
           <canvas
             ref={canvasRef}
