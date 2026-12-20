@@ -1,0 +1,48 @@
+name: Deploy to Dokploy
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: dokploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Promote release and request deployment
+        env:
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Expected a release tag in v<major>.<minor>.<patch> format.'
+            exit 1
+          fi
+
+          revision=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$revision" origin/main; then
+            echo '::error::The tagged commit is not on main.'
+            exit 1
+          fi
+
+          : "${DOKPLOY_WEBHOOK_URL:?Set the Dokploy Compose webhook secret.}"
+          deploy_ref=refs/heads/deploy/dokploy
+          git push origin "$revision:$deploy_ref"
+
+          payload=$(jq -n --arg ref "$deploy_ref" --arg after "$revision" \
+            --arg message "Deploy $GITHUB_REF_NAME" '{ref: $ref, after: $after, head_commit: {message: $message}}')
+          status=$(curl --silent --show-error --fail --max-time 30 --output /dev/null --write-out '%{http_code}' \
+            -H 'X-GitHub-Event: push' -H 'Content-Type: application/json' \
+            --data "$payload" "$DOKPLOY_WEBHOOK_URL")
+          if [[ "$status" != 200 ]]; then
+            echo "::error::Dokploy did not accept the deployment request (HTTP $status)."
+            exit 1
+          fi
