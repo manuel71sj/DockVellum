@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { files, folders } from "@/db/schema";
+import { extractRequestMeta, recordAuditLog } from "@/lib/audit";
 import {
   buildAttachmentContentDisposition,
   buildZipDownloadFileName,
@@ -168,6 +169,22 @@ export async function POST(
       storageKey: file.storageKey,
       zipPath,
     };
+  });
+
+  const zipTargetPath =
+    entries.length === 1
+      ? `/${entries[0].zipPath}`
+      : `/${entries[0].zipPath} 외 ${entries.length - 1}건`;
+
+  await recordAuditLog({
+    spaceId,
+    action: "DOWNLOAD_ZIP",
+    actorType: access.actorType,
+    actorUserId: access.actorType === "MEMBER" ? access.user.id : null,
+    actorEmail:
+      access.actorType === "MEMBER" ? access.user.email : access.guestEmail,
+    targetPath: zipTargetPath,
+    ...extractRequestMeta(request),
   });
 
   const archive = archiver("zip", { zlib: { level: 6 } });

@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { UserRole } from "@/db/schema";
+import type { AuditLogSummary } from "@/lib/audit";
 import type { FolderSummary } from "@/lib/files";
 import type { SpaceRole, SpaceSummary } from "@/lib/spaces";
+import {
+  formatAuditTimestamp,
+  getAuditActionMeta,
+  SpaceAuditPanel,
+} from "@/components/space-audit-panel";
 import { SpaceFileExplorer } from "@/components/space-file-explorer";
 import { SpaceSharePanel } from "@/components/space-share-panel";
 
@@ -21,7 +27,7 @@ interface SpaceWorkbenchProps {
   initialSpaces: SpaceSummary[];
 }
 
-type WorkbenchTab = "explorer" | "share";
+type WorkbenchTab = "explorer" | "share" | "audit";
 
 function getRoleMeta(role: SpaceRole): { label: string; className: string } {
   switch (role) {
@@ -54,15 +60,78 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
   const [currentFolder, setCurrentFolder] = useState<FolderSummary | null>(
     null
   );
+  const [recentAuditState, setRecentAuditState] = useState<{
+    spaceId: string | null;
+    logs: AuditLogSummary[];
+  }>({ spaceId: null, logs: [] });
+  const [isLoadingRecentAudit, setIsLoadingRecentAudit] = useState(false);
+  const [recentAuditError, setRecentAuditError] = useState<string | null>(null);
 
   const canCreate = user.role === "ADMIN" || user.canCreateSpace;
   const selectedSpace =
     spaces.find((space) => space.id === selectedSpaceId) ?? spaces[0] ?? null;
   const activeSpaceId = selectedSpace?.id ?? null;
+  const recentAuditLogs =
+    activeSpaceId && recentAuditState.spaceId === activeSpaceId
+      ? recentAuditState.logs
+      : [];
   const canManageSpace = selectedSpace
     ? selectedSpace.role === "OWNER" || user.role === "ADMIN"
     : false;
   const effectiveTab: WorkbenchTab = canManageSpace ? activeTab : "explorer";
+
+  useEffect(() => {
+    if (!activeSpaceId || !canManageSpace) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      setIsLoadingRecentAudit(true);
+      setRecentAuditError(null);
+      try {
+        const response = await fetch(
+          `/api/spaces/${activeSpaceId}/audit-logs?limit=5`,
+          { signal: controller.signal }
+        );
+        const data = (await response.json().catch(() => null)) as {
+          logs?: AuditLogSummary[];
+          error?: string;
+        } | null;
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (!response.ok || !data?.logs) {
+          setRecentAuditState({ spaceId: activeSpaceId, logs: [] });
+          setRecentAuditError(
+            data?.error ?? "최근 감사 로그를 불러오지 못했습니다."
+          );
+          return;
+        }
+
+        setRecentAuditState({ spaceId: activeSpaceId, logs: data.logs });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        setRecentAuditState({ spaceId: activeSpaceId, logs: [] });
+        setRecentAuditError("최근 감사 로그를 불러오지 못했습니다.");
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingRecentAudit(false);
+        }
+      }
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeSpaceId, canManageSpace, effectiveTab]);
 
   const handleCountsChange = useCallback(
     (counts: { folders: number; files: number }) => {
@@ -169,7 +238,9 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
     : null;
   const isExplorerStage =
     selectedSpace !== null &&
-    (effectiveTab === "share" || selectedSpace.permissions.canView);
+    (effectiveTab === "share" ||
+      effectiveTab === "audit" ||
+      selectedSpace.permissions.canView);
 
   return (
     <div className="studio">
@@ -410,8 +481,10 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                   <span className="ver">
                     /{currentFolder ? currentFolder.path : ""}
                   </span>
-                ) : (
+                ) : effectiveTab === "share" ? (
                   <span className="ver">ACCESS CONTROL</span>
+                ) : (
+                  <span className="ver">AUDIT LOG</span>
                 )}
               </>
             ) : (
@@ -448,6 +521,17 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                   onClick={() => setActiveTab("share")}
                 >
                   초대·권한
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveTab === "audit"}
+                  className={
+                    effectiveTab === "audit" ? "wb-tab wb-tab-active" : "wb-tab"
+                  }
+                  onClick={() => setActiveTab("audit")}
+                >
+                  감사 로그
                 </button>
               </div>
             ) : null}
@@ -499,6 +583,12 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
               spaceId={selectedSpace.id}
               spaceName={selectedSpace.name}
             />
+          ) : effectiveTab === "audit" ? (
+            <SpaceAuditPanel
+              key={selectedSpace.id}
+              spaceId={selectedSpace.id}
+              spaceName={selectedSpace.name}
+            />
           ) : (
             <SpaceFileExplorer
               key={selectedSpace.id}
@@ -511,22 +601,89 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
           )}
         </section>
 
-        <footer className="status-dock" aria-label="시스템 상태 도크">
-          <div className="dock-head">
-            <span className="sec-label">인프라 및 헬스체크</span>
-            <span className="mono text-muted">POSTGRESQL 16 · MINIO S3</span>
-          </div>
-          <div className="dock-row">
-            <span className="mono text-primary">DATABASE</span>
-            <span>PostgreSQL 16 + Drizzle ORM</span>
-            <span className="text-muted">·</span>
-            <span className="mono text-primary">STORAGE</span>
-            <span>MinIO S3 Compatible</span>
-            <span className="text-muted">·</span>
-            <a href="/api/health" className="pill-primary">
-              /api/health
-            </a>
-          </div>
+        <footer
+          className="status-dock"
+          aria-label={
+            selectedSpace && canManageSpace
+              ? "최근 감사 로그 도크"
+              : "시스템 상태 도크"
+          }
+        >
+          {selectedSpace && canManageSpace ? (
+            <>
+              <div className="dock-head">
+                <span className="sec-label">
+                  감사 스트림 · {selectedSpace.name} (최근 5건)
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => setActiveTab("audit")}
+                >
+                  전체 보기
+                </button>
+              </div>
+              {recentAuditError ? (
+                <div className="dock-row text-muted">{recentAuditError}</div>
+              ) : isLoadingRecentAudit && recentAuditLogs.length === 0 ? (
+                <div className="dock-row text-muted">
+                  최근 감사 로그를 불러오는 중...
+                </div>
+              ) : recentAuditLogs.length === 0 ? (
+                <div className="dock-row text-muted">
+                  기록된 감사 로그가 없습니다.
+                </div>
+              ) : (
+                <ul className="audit-stream-list" aria-label="최근 감사 로그">
+                  {recentAuditLogs.map((log) => {
+                    const actionMeta = getAuditActionMeta(log.action);
+                    return (
+                      <li key={log.id} className="audit-stream-item">
+                        <span className="mono text-muted audit-stream-time">
+                          {formatAuditTimestamp(log.createdAt)}
+                        </span>
+                        <span className={actionMeta.className}>
+                          {actionMeta.label}
+                        </span>
+                        <span
+                          className="mono audit-stream-actor"
+                          title={log.actorEmail}
+                        >
+                          {log.actorEmail}
+                        </span>
+                        <span
+                          className="mono audit-stream-path"
+                          title={log.targetPath}
+                        >
+                          {log.targetPath}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="dock-head">
+                <span className="sec-label">인프라 및 헬스체크</span>
+                <span className="mono text-muted">
+                  POSTGRESQL 16 · MINIO S3
+                </span>
+              </div>
+              <div className="dock-row">
+                <span className="mono text-primary">DATABASE</span>
+                <span>PostgreSQL 16 + Drizzle ORM</span>
+                <span className="text-muted">·</span>
+                <span className="mono text-primary">STORAGE</span>
+                <span>MinIO S3 Compatible</span>
+                <span className="text-muted">·</span>
+                <a href="/api/health" className="pill-primary">
+                  /api/health
+                </a>
+              </div>
+            </>
+          )}
         </footer>
       </main>
     </div>

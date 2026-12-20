@@ -25,6 +25,18 @@ export const conversionJobStatusEnum = pgEnum("conversion_job_status", [
   "DONE",
   "FAILED",
 ]);
+export const auditActionEnum = pgEnum("audit_action", [
+  "PREVIEW",
+  "DOWNLOAD_FILE",
+  "DOWNLOAD_ZIP",
+  "UPLOAD",
+  "DELETE",
+  "GUEST_ENTER",
+]);
+export const auditActorTypeEnum = pgEnum("audit_actor_type", [
+  "MEMBER",
+  "GUEST",
+]);
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -222,10 +234,40 @@ export const guestSessions = pgTable(
   ]
 );
 
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    action: auditActionEnum("action").notNull(),
+    actorType: auditActorTypeEnum("actor_type").notNull(),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    actorEmail: text("actor_email").notNull(),
+    targetPath: text("target_path").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("audit_logs_space_id_created_at_idx").on(
+      table.spaceId,
+      table.createdAt
+    ),
+  ]
+);
+
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type PreviewStatus = (typeof previewStatusEnum.enumValues)[number];
 export type ConversionJobStatus =
   (typeof conversionJobStatusEnum.enumValues)[number];
+export type AuditAction = (typeof auditActionEnum.enumValues)[number];
+export type AuditActorType = (typeof auditActorTypeEnum.enumValues)[number];
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type SpaceRow = typeof spaces.$inferSelect;
@@ -235,3 +277,4 @@ export type FileRow = typeof files.$inferSelect;
 export type ConversionJobRow = typeof conversionJobs.$inferSelect;
 export type GuestLinkRow = typeof guestLinks.$inferSelect;
 export type GuestSessionRow = typeof guestSessions.$inferSelect;
+export type AuditLogRow = typeof auditLogs.$inferSelect;

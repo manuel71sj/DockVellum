@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { conversionJobs, files } from "@/db/schema";
 import {
+  extractRequestMeta,
+  formatTargetPath,
+  recordAuditLog,
+} from "@/lib/audit";
+import {
   buildOriginalStorageKey,
   ensureFolderPath,
   extractExtension,
@@ -202,6 +207,17 @@ export async function POST(
       }
 
       return inserted;
+    });
+
+    await recordAuditLog({
+      spaceId,
+      action: "UPLOAD",
+      actorType: access.actorType,
+      actorUserId,
+      actorEmail:
+        access.actorType === "MEMBER" ? access.user.email : access.guestEmail,
+      targetPath: formatTargetPath(targetFolder?.path ?? null, created.name),
+      ...extractRequestMeta(request),
     });
 
     return NextResponse.json({ file: toFileSummary(created) }, { status: 201 });

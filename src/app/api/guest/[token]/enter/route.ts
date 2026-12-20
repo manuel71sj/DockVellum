@@ -2,6 +2,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { guestLinks } from "@/db/schema";
+import { extractRequestMeta, recordAuditLog } from "@/lib/audit";
 import { createGuestSession } from "@/lib/guest-auth";
 import { verifyPassword } from "@/lib/password";
 
@@ -42,7 +43,11 @@ export async function POST(
   const rawEmail = typeof record.email === "string" ? record.email.trim() : "";
   const password = typeof record.password === "string" ? record.password : "";
 
-  if (!EMAIL_PATTERN.test(rawEmail)) {
+  if (
+    rawEmail.length > 320 ||
+    /[\u0000-\u001F\u007F]/.test(rawEmail) ||
+    !EMAIL_PATTERN.test(rawEmail)
+  ) {
     return NextResponse.json(
       { error: "올바른 이메일 주소를 입력해 주세요." },
       { status: 400 }
@@ -117,6 +122,16 @@ export async function POST(
     spaceId: link.spaceId,
     email: normalizedEmail,
     linkExpiresAt: stillActive.expiresAt,
+  });
+
+  await recordAuditLog({
+    spaceId: link.spaceId,
+    action: "GUEST_ENTER",
+    actorType: "GUEST",
+    actorUserId: null,
+    actorEmail: normalizedEmail,
+    targetPath: "/",
+    ...extractRequestMeta(request),
   });
 
   return NextResponse.json(

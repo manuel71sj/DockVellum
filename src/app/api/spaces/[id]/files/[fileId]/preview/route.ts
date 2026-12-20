@@ -1,7 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { files } from "@/db/schema";
+import { files, folders } from "@/db/schema";
+import {
+  extractRequestMeta,
+  formatTargetPath,
+  recordAuditLog,
+} from "@/lib/audit";
 import { getSpaceActorAccess, isValidUuid } from "@/lib/spaces";
 import { getStorageObjectStream } from "@/lib/storage";
 
@@ -46,7 +51,7 @@ function resolvePreviewTarget(file: {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string; fileId: string }> }
 ) {
   const { id: spaceId, fileId } = await context.params;
@@ -72,18 +77,24 @@ export async function GET(
     );
   }
 
-  const [file] = await db
-    .select()
+  const [row] = await db
+    .select({
+      file: files,
+      folderPath: folders.path,
+    })
     .from(files)
+    .leftJoin(folders, eq(files.folderId, folders.id))
     .where(and(eq(files.id, fileId), eq(files.spaceId, spaceId)))
     .limit(1);
 
-  if (!file) {
+  if (!row) {
     return NextResponse.json(
       { error: "파일을 찾을 수 없습니다." },
       { status: 404 }
     );
   }
+
+  const { file, folderPath } = row;
 
   if (file.previewStatus === "PENDING" || file.previewStatus === "PROCESSING") {
     return NextResponse.json(
@@ -132,6 +143,17 @@ export async function GET(
       }
     );
   }
+
+  await recordAuditLog({
+    spaceId,
+    action: "PREVIEW",
+    actorType: access.actorType,
+    actorUserId: access.actorType === "MEMBER" ? access.user.id : null,
+    actorEmail:
+      access.actorType === "MEMBER" ? access.user.email : access.guestEmail,
+    targetPath: formatTargetPath(folderPath, file.name),
+    ...extractRequestMeta(request),
+  });
 
   const headers = new Headers({
     "Content-Type": target.contentType,
