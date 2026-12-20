@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.gitignore
+docs
+drizzle
+.env
+.env.*
+*.log
+coverage
+.DS_Store
+__pycache__
+*.pyc
+.venv

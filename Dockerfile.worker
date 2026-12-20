@@ -1,0 +1,46 @@
+FROM python:3.12-slim-bookworm AS dwg-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    ca-certificates \
+    xz-utils \
+    pkg-config \
+    libpcre2-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG LIBREDWG_VERSION=0.13.3
+RUN curl -fsSL "https://github.com/LibreDWG/libredwg/releases/download/${LIBREDWG_VERSION}/libredwg-${LIBREDWG_VERSION}.tar.xz" -o /tmp/libredwg.tar.xz \
+    && tar -xf /tmp/libredwg.tar.xz -C /tmp \
+    && cd "/tmp/libredwg-${LIBREDWG_VERSION}" \
+    && ./configure --disable-bindings --disable-write --prefix=/usr/local \
+    && make -j"$(nproc)" \
+    && make install \
+    && rm -rf /tmp/libredwg.tar.xz "/tmp/libredwg-${LIBREDWG_VERSION}"
+
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libreoffice-core \
+    libreoffice-writer \
+    libreoffice-calc \
+    libreoffice-impress \
+    fonts-noto-cjk \
+    fonts-liberation \
+    libpcre2-8-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=dwg-builder /usr/local/bin/dwg2dxf /usr/local/bin/dwg2dxf
+COPY --from=dwg-builder /usr/local/lib/libredwg* /usr/local/lib/
+RUN ldconfig
+
+WORKDIR /app
+
+COPY worker/requirements.txt /app/worker/requirements.txt
+RUN pip install --no-cache-dir -r /app/worker/requirements.txt
+
+COPY worker/ /app/worker/
+
+CMD ["python", "-m", "worker.main"]

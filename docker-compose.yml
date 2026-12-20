@@ -41,6 +41,30 @@ services:
       MC_HOST_local: http://${STORAGE_ACCESS_KEY_ID:-dockvellum}:${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}@minio:9000
     command: ["mb", "--ignore-existing", "local/${STORAGE_BUCKET:-dockvellum}"]
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: dockvellum-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dockvellum}:${POSTGRES_PASSWORD:-dockvellum}@postgres:5432/${POSTGRES_DB:-dockvellum}
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-dockvellum}
+      STORAGE_FORCE_PATH_STYLE: "true"
+      STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-dockvellum}
+      STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-dockvellum123}
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-2}
+      WORKER_CONVERSION_TIMEOUT_SECONDS: ${WORKER_CONVERSION_TIMEOUT_SECONDS:-120}
+
 volumes:
   dockvellum_pgdata:
   dockvellum_minio_data:

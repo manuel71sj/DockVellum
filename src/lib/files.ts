@@ -20,8 +20,8 @@ const PENDING_PREVIEW_EXTENSIONS = new Set([
   "xlsx",
   "ppt",
   "pptx",
-  "hwp",
-  "hwpx",
+  "odt",
+  "csv",
   "dwg",
   "dxf",
 ]);

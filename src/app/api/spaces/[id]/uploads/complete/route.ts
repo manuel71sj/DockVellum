@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { files } from "@/db/schema";
+import { conversionJobs, files } from "@/db/schema";
 import { AuthError, requireUser } from "@/lib/auth";
 import {
   buildOriginalStorageKey,
@@ -182,21 +182,32 @@ export async function POST(
         : headMime || "application/octet-stream";
 
   try {
-    const [created] = await db
-      .insert(files)
-      .values({
-        id: fileId,
-        spaceId,
-        folderId: targetFolder?.id ?? null,
-        name: normalized.fileName,
-        extension,
-        mimeType: resolvedMimeType,
-        sizeBytes: head.contentLength,
-        storageKey,
-        previewStatus,
-        uploadedBy: user.id,
-      })
-      .returning();
+    const created = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(files)
+        .values({
+          id: fileId,
+          spaceId,
+          folderId: targetFolder?.id ?? null,
+          name: normalized.fileName,
+          extension,
+          mimeType: resolvedMimeType,
+          sizeBytes: head.contentLength,
+          storageKey,
+          previewStatus,
+          uploadedBy: user.id,
+        })
+        .returning();
+
+      if (previewStatus === "PENDING") {
+        await tx.insert(conversionJobs).values({
+          fileId: inserted.id,
+          status: "PENDING",
+        });
+      }
+
+      return inserted;
+    });
 
     return NextResponse.json({ file: toFileSummary(created) }, { status: 201 });
   } catch (error) {

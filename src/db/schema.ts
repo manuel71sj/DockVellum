@@ -19,6 +19,12 @@ export const previewStatusEnum = pgEnum("preview_status", [
   "READY",
   "FAILED",
 ]);
+export const conversionJobStatusEnum = pgEnum("conversion_job_status", [
+  "PENDING",
+  "PROCESSING",
+  "DONE",
+  "FAILED",
+]);
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -144,11 +150,38 @@ export const files = pgTable(
   ]
 );
 
+export const conversionJobs = pgTable(
+  "conversion_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => files.id, { onDelete: "cascade" }),
+    status: conversionJobStatusEnum("status").notNull().default("PENDING"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("conversion_jobs_status_created_at_idx").on(
+      table.status,
+      table.createdAt
+    ),
+    index("conversion_jobs_file_id_idx").on(table.fileId),
+  ]
+);
+
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type PreviewStatus = (typeof previewStatusEnum.enumValues)[number];
+export type ConversionJobStatus =
+  (typeof conversionJobStatusEnum.enumValues)[number];
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type SpaceRow = typeof spaces.$inferSelect;
 export type SpaceMemberRow = typeof spaceMembers.$inferSelect;
 export type FolderRow = typeof folders.$inferSelect;
 export type FileRow = typeof files.$inferSelect;
+export type ConversionJobRow = typeof conversionJobs.$inferSelect;
