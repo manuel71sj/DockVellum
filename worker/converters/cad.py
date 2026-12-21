@@ -54,6 +54,8 @@ def convert_dxf_to_svg(
     dxf_path: Path,
     output_path: Path,
     timeout_sec: int,
+    *,
+    libredwg_r11: bool = False,
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -63,6 +65,8 @@ def convert_dxf_to_svg(
         str(dxf_path),
         str(output_path),
     ]
+    if libredwg_r11:
+        cmd.append("--libredwg-r11")
 
     result = run_command_with_timeout(
         cmd,
@@ -94,8 +98,13 @@ def convert_cad_to_svg(
     if ext == "dwg":
         deadline = time.monotonic() + timeout_sec
         dxf_path = convert_dwg_to_dxf(input_path, output_dir, timeout_sec)
+        # LibreDWG classifies the shared R11/R12 DWG signature as R_11.
+        with input_path.open("rb") as dwg:
+            libredwg_r11 = dwg.read(6) == b"AC1009"
         remaining = max(1, int(deadline - time.monotonic()))
-        return convert_dxf_to_svg(dxf_path, output_svg, remaining)
+        return convert_dxf_to_svg(
+            dxf_path, output_svg, remaining, libredwg_r11=libredwg_r11
+        )
 
     if ext == "dxf":
         return convert_dxf_to_svg(input_path, output_svg, timeout_sec)
