@@ -231,7 +231,9 @@ td { padding: var(--space-3); vertical-align: middle; }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
 @media (max-width: 1024px) {
-  .workspace { grid-template-columns: 204px 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(52px, auto) 1fr; }
+  .topbar { flex-wrap: wrap; gap: var(--space-2); }
+  .workspace { grid-template-columns: 204px minmax(0, 1fr); }
   .preview { grid-column: 1 / -1; border-left: 0; border-top: 1.5px solid var(--border-strong); }
 }
 @media (max-width: 767px) {

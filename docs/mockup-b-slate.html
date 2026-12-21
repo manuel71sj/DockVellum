@@ -169,7 +169,9 @@ button:active { transform: scale(0.98); }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
 @media (max-width: 1024px) {
-  .studio { grid-template-columns: 252px 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .studio { grid-template-columns: 252px minmax(0, 1fr); }
+  .wb-svg { max-width: 100%; height: auto; }
   .dock-grid { grid-template-columns: 120px 64px 1fr 110px; }
   .dock-grid span:nth-child(5) { display: none; }
 }

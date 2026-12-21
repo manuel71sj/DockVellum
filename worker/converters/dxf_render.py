@@ -5,10 +5,21 @@ from pathlib import Path
 
 import ezdxf
 from ezdxf.addons.drawing import Frontend, RenderContext, layout, svg
+from ezdxf.math import NULLVEC, Z_AXIS
 
 
-def render_dxf_to_svg(dxf_path: Path, output_path: Path) -> Path:
+def render_dxf_to_svg(
+    dxf_path: Path, output_path: Path, *, libredwg_r11: bool = False
+) -> Path:
     doc = ezdxf.readfile(str(dxf_path))
+    if libredwg_r11:
+        # Include block contents: nested INSERTs also need a valid OCS.
+        for entity in doc.entitydb.values():
+            if (
+                entity.dxftype() in {"INSERT", "DIMENSION"}
+                and entity.dxf.extrusion == NULLVEC
+            ):
+                entity.dxf.extrusion = Z_AXIS
     msp = doc.modelspace()
     ctx = RenderContext(doc)
     backend = svg.SVGBackend()
@@ -26,14 +37,16 @@ def render_dxf_to_svg(dxf_path: Path, output_path: Path) -> Path:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
+    libredwg_r11 = len(argv) == 4 and argv[3] == "--libredwg-r11"
+    if len(argv) != 3 and not libredwg_r11:
         print(
-            "Usage: python -m worker.converters.dxf_render <input_dxf> <output_svg>",
+            "Usage: python -m worker.converters.dxf_render"
+            " <input_dxf> <output_svg> [--libredwg-r11]",
             file=sys.stderr,
         )
         return 2
 
-    render_dxf_to_svg(Path(argv[1]), Path(argv[2]))
+    render_dxf_to_svg(Path(argv[1]), Path(argv[2]), libredwg_r11=libredwg_r11)
     return 0
 
 
