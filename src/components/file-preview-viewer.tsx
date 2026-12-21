@@ -17,6 +17,8 @@ interface FilePreviewViewerProps {
   file: FileSummary;
   canDownload: boolean;
   onFileUpdated?: (updated: FileSummary) => void;
+  fullscreenOnly?: boolean;
+  onFullscreenClose?: () => boolean;
 }
 
 type PreviewMode = "pdf" | "image" | "text" | "converting" | "failed" | "unsupported";
@@ -451,8 +453,11 @@ export function FilePreviewViewer({
   file,
   canDownload,
   onFileUpdated,
+  fullscreenOnly = false,
+  onFullscreenClose,
 }: FilePreviewViewerProps) {
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isInlineFullscreenOpen, setIsInlineFullscreenOpen] = useState(false);
+  const isFullscreen = fullscreenOnly || isInlineFullscreenOpen;
   const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -528,8 +533,10 @@ export function FilePreviewViewer({
   }, [isFullscreen]);
 
   function handleFullscreenClose() {
-    setIsFullscreen(false);
-    fullscreenButtonRef.current?.focus({ preventScroll: true });
+    setIsInlineFullscreenOpen(false);
+    if (!onFullscreenClose?.()) {
+      fullscreenButtonRef.current?.focus({ preventScroll: true });
+    }
   }
 
   function renderViewerBody(keyPrefix: string) {
@@ -611,41 +618,43 @@ export function FilePreviewViewer({
 
   return (
     <>
-      <div className="preview-panel" aria-label="파일 미리보기 패널">
-        <div className="preview-toolbar">
-          <div className="preview-toolbar-title">
-            <span className="preview-file-name" title={file.name}>
-              {file.name}
-            </span>
-            <span className={badge.className}>{badge.label}</span>
-            <span className="mono text-muted">{formatBytes(file.sizeBytes)}</span>
-          </div>
-          <div className="preview-toolbar-actions">
-            {canDownload ? (
-              <a
-                href={downloadUrl}
-                download={file.name}
-                className="btn btn-xs btn-pri"
+      {!fullscreenOnly ? (
+        <div className="preview-panel" aria-label="파일 미리보기 패널">
+          <div className="preview-toolbar">
+            <div className="preview-toolbar-title">
+              <span className="preview-file-name" title={file.name}>
+                {file.name}
+              </span>
+              <span className={badge.className}>{badge.label}</span>
+              <span className="mono text-muted">{formatBytes(file.sizeBytes)}</span>
+            </div>
+            <div className="preview-toolbar-actions">
+              {canDownload ? (
+                <a
+                  href={downloadUrl}
+                  download={file.name}
+                  className="btn btn-xs btn-pri"
+                >
+                  원본 다운로드
+                </a>
+              ) : null}
+              <button
+                ref={fullscreenButtonRef}
+                type="button"
+                className="btn btn-xs"
+                aria-haspopup="dialog"
+                onClick={() => setIsInlineFullscreenOpen(true)}
               >
-                원본 다운로드
-              </a>
-            ) : null}
-            <button
-              ref={fullscreenButtonRef}
-              type="button"
-              className="btn btn-xs"
-              aria-haspopup="dialog"
-              onClick={() => setIsFullscreen(true)}
-            >
-              전체 화면
-            </button>
+                전체 화면
+              </button>
+            </div>
+          </div>
+
+          <div className="preview-stage">
+            {!isFullscreen ? renderViewerBody("inline") : null}
           </div>
         </div>
-
-        <div className="preview-stage">
-          {!isFullscreen ? renderViewerBody("inline") : null}
-        </div>
-      </div>
+      ) : null}
 
       {isFullscreen ? (
         <dialog

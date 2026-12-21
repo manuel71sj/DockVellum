@@ -1814,6 +1814,8 @@ button:active {
 }
 
 .mobile-space-picker,
+.tablet-space-navigation-toggle,
+.explorer-view-options,
 .explorer-selection-toggle,
 .audit-stream-type,
 .share-check-label {
@@ -1852,11 +1854,13 @@ button:active {
 
 @media (768px <= width < 1024px) {
   .studio {
-    grid-template-columns: 260px minmax(0, 1fr);
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .workbench {
-    grid-template-rows: auto minmax(0, 1fr) 128px;
+    grid-template-rows: auto minmax(260px, 1fr) 128px;
+    overflow-y: auto;
   }
 
   .wb-bar {
@@ -1864,10 +1868,138 @@ button:active {
     padding-block: var(--space-2);
   }
 
+  .tablet-space-navigation-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  .studio > .left-pane {
+    position: absolute;
+    inset: calc(44px + 2 * var(--space-2)) auto 0 0;
+    z-index: 20;
+    width: 280px;
+    overflow-y: auto;
+    box-shadow: 8px 0 20px oklch(0% 0 0 / 0.35);
+  }
+
+  .studio > .left-pane .space-section {
+    flex-shrink: 0;
+  }
+
+  .studio > .left-pane .space-list {
+    overflow-y: visible;
+  }
+
+  .studio > .left-pane[data-space-navigation-open="false"],
+  .wb-bar .top-right > .mono {
+    display: none;
+  }
+
   .workbench-split {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(210px, 0.9fr) minmax(260px, 1.1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .workbench-split > .preview-panel {
+    display: none;
+  }
+
+  .explorer-shell {
     overflow-y: auto;
+  }
+
+  .explorer-table {
+    min-height: 100px;
+  }
+
+  .explorer-view-options {
+    display: flex;
+    gap: var(--space-1);
+  }
+
+  .explorer-view-options [aria-pressed="true"] {
+    color: var(--primary);
+    background: var(--primary-tint);
+    border-color: var(--primary-border);
+  }
+
+  .explorer-selection-toggle {
+    display: inline-flex;
+  }
+
+  .explorer-selection-actions {
+    flex-basis: 100%;
+  }
+
+  .explorer-row-head .explorer-cell-check,
+  .explorer-table:not(.explorer-table-selecting) .explorer-cell-check {
+    visibility: hidden;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-row-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-empty {
+    grid-column: 1 / -1;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-body .explorer-row {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name check" "badges size";
+    min-height: 80px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-cell-name {
+    grid-area: name;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-body .explorer-cell-check {
+    grid-area: check;
+    position: relative;
+    z-index: 1;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-cell-check input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-cell-badges {
+    grid-area: badges;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-cell-size {
+    grid-area: size;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-name-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .explorer-table[data-tablet-view="cards"] .explorer-row:has(.explorer-name-btn:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
   }
 
   .preview-modal {

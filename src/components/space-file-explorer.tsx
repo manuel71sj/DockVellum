@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
@@ -259,6 +260,22 @@ async function extractDroppedFiles(
   });
 }
 
+const TABLET_QUERY = "(768px <= width < 1024px)";
+
+function subscribeToTabletViewport(onChange: () => void) {
+  const media = window.matchMedia(TABLET_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function isTabletViewport() {
+  return window.matchMedia(TABLET_QUERY).matches;
+}
+
+function isTabletViewportOnServer() {
+  return false;
+}
+
 export function SpaceFileExplorer({
   spaceId,
   spaceName,
@@ -285,7 +302,15 @@ export function SpaceFileExplorer({
     () => new Set()
   );
   const [activeFileId, setActiveFileId] = useState<string | null>(null);
+  const [previewFullscreenOnly, setPreviewFullscreenOnly] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
+  const [tabletView, setTabletView] = useState<"cards" | "list">("cards");
+  const isTablet = useSyncExternalStore(
+    subscribeToTabletViewport,
+    isTabletViewport,
+    isTabletViewportOnServer
+  );
+  const activeFileTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [isNewFolderOpen, setIsNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -953,6 +978,24 @@ export function SpaceFileExplorer({
           </nav>
 
           <div className="explorer-actions">
+            <div className="explorer-view-options" role="group" aria-label="파일 표시 방식">
+              <button
+                type="button"
+                className="btn btn-xs"
+                aria-pressed={tabletView === "cards"}
+                onClick={() => setTabletView("cards")}
+              >
+                카드 보기
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                aria-pressed={tabletView === "list"}
+                onClick={() => setTabletView("list")}
+              >
+                리스트 보기
+              </button>
+            </div>
             {currentFolder ? (
               <button
                 type="button"
@@ -1014,9 +1057,14 @@ export function SpaceFileExplorer({
             ) : null}
           </div>
 
-          {showSelectionControls && selectedTotalCount > 0 ? (
+          {showSelectionControls && (selectedTotalCount > 0 || (isTablet && isSelecting && totalItemCount > 0)) ? (
             <div className="explorer-selection-actions" role="group" aria-label="선택한 항목 작업">
-              {canDownloadFiles ? (
+              {isTablet ? (
+                <button type="button" className="btn btn-xs" onClick={toggleSelectAll}>
+                  {isAllSelected ? "전체 선택 해제" : "전체 선택"}
+                </button>
+              ) : null}
+              {canDownloadFiles && selectedTotalCount > 0 ? (
                 <button
                   type="button"
                   className="btn btn-xs btn-pri"
@@ -1026,7 +1074,7 @@ export function SpaceFileExplorer({
                   {isDownloadingZip ? "ZIP 생성 중..." : `ZIP 다운로드 (${selectedTotalCount})`}
                 </button>
               ) : null}
-              {canDeleteFiles ? (
+              {canDeleteFiles && selectedTotalCount > 0 ? (
                 <button
                   type="button"
                   className="btn btn-xs btn-danger"
@@ -1097,6 +1145,7 @@ export function SpaceFileExplorer({
 
         <div
           className={isSelecting || selectedTotalCount > 0 ? "explorer-table explorer-table-selecting" : "explorer-table"}
+          data-tablet-view={tabletView}
           role="table"
           aria-label="파일 목록"
         >
@@ -1218,7 +1267,12 @@ export function SpaceFileExplorer({
                         <button
                           type="button"
                           className="explorer-name-btn"
-                          onClick={() => setActiveFileId(file.id)}
+                          aria-haspopup={isTablet ? "dialog" : undefined}
+                          onClick={(event) => {
+                            activeFileTriggerRef.current = event.currentTarget;
+                            setActiveFileId(file.id);
+                            setPreviewFullscreenOnly(isTablet);
+                          }}
                         >
                           <span className="explorer-item-label">
                             {file.name}
@@ -1264,6 +1318,15 @@ export function SpaceFileExplorer({
           file={activeFile}
           canDownload={canDownloadFiles}
           onFileUpdated={handleFileUpdated}
+          fullscreenOnly={previewFullscreenOnly}
+          onFullscreenClose={() => {
+            if (!previewFullscreenOnly && !isTablet) {
+              return false;
+            }
+            setActiveFileId(null);
+            activeFileTriggerRef.current?.focus({ preventScroll: true });
+            return true;
+          }}
         />
       ) : (
         <div

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { UserRole } from "@/db/schema";
 import type { AuditLogSummary } from "@/lib/audit";
 import type { FolderSummary } from "@/lib/files";
@@ -47,6 +47,10 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
     initialSpaces[0]?.id ?? null
   );
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("explorer");
+  const [isSpaceNavigationOpen, setIsSpaceNavigationOpen] = useState(false);
+  const spaceNavigationId = useId();
+  const spaceNavigationRef = useRef<HTMLElement>(null);
+  const spaceNavigationToggleRef = useRef<HTMLButtonElement>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -144,6 +148,17 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
   const handleFolderChange = useCallback((folder: FolderSummary | null) => {
     setCurrentFolder(folder);
   }, []);
+
+  useEffect(() => {
+    if (isSpaceNavigationOpen) {
+      spaceNavigationRef.current?.focus();
+    }
+  }, [isSpaceNavigationOpen]);
+
+  function closeSpaceNavigation() {
+    setIsSpaceNavigationOpen(false);
+    spaceNavigationToggleRef.current?.focus();
+  }
 
   function selectSpace(space: SpaceSummary) {
     if (activeSpaceId === space.id) {
@@ -257,7 +272,20 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
 
   return (
     <div className="studio">
-      <aside className="left-pane" aria-label="스페이스 및 파일 패널">
+      <aside
+        id={spaceNavigationId}
+        ref={spaceNavigationRef}
+        tabIndex={-1}
+        className="left-pane"
+        data-space-navigation-open={isSpaceNavigationOpen}
+        aria-label="스페이스 및 파일 패널"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && isSpaceNavigationOpen) {
+            event.preventDefault();
+            closeSpaceNavigation();
+          }
+        }}
+      >
         <div className="pane-section">
           <div className="sec-head">
             <span className="sec-label">계정 세션</span>
@@ -414,7 +442,10 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                       type="button"
                       className="space-item-select"
                       aria-current={isSelected ? "true" : undefined}
-                      onClick={() => selectSpace(space)}
+                      onClick={() => {
+                        selectSpace(space);
+                        if (isSpaceNavigationOpen) closeSpaceNavigation();
+                      }}
                     >
                       <div className="space-item-head">
                         <span className="space-item-name">{space.name}</span>
@@ -504,6 +535,19 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
       <main className="workbench">
         <div className="wb-bar">
           <div className="wb-file">
+            <button
+              ref={spaceNavigationToggleRef}
+              type="button"
+              className="btn btn-xs tablet-space-navigation-toggle"
+              aria-controls={spaceNavigationId}
+              aria-expanded={isSpaceNavigationOpen}
+              onClick={() => {
+                if (isSpaceNavigationOpen) closeSpaceNavigation();
+                else setIsSpaceNavigationOpen(true);
+              }}
+            >
+              스페이스 탐색
+            </button>
             {selectedSpace && selectedRoleMeta ? (
               <>
                 <span className="wb-space-name">{selectedSpace.name}</span>
@@ -595,8 +639,8 @@ export function SpaceWorkbench({ user, initialSpaces }: SpaceWorkbenchProps) {
                 <h1>선택된 스페이스가 없습니다</h1>
                 <p>
                   {canCreate
-                    ? "좌측 패널의 + 새 스페이스 버튼으로 새 도면 스페이스를 생성해 작업을 시작하세요."
-                    : "현재 접근 가능한 스페이스가 없습니다. 스페이스에 초대되면 좌측 목록에 자동으로 표시됩니다."}
+                    ? "스페이스 패널의 + 새 스페이스 버튼으로 새 도면 스페이스를 생성해 작업을 시작하세요."
+                    : "현재 접근 가능한 스페이스가 없습니다. 스페이스에 초대되면 목록에 자동으로 표시됩니다."}
                 </p>
                 <div className="dock-row">
                   {user.role === "ADMIN" ? (
