@@ -37,8 +37,8 @@ jobs:
           deploy_ref=refs/heads/deploy/dokploy
           git push origin "$revision:$deploy_ref"
 
-          payload=$(jq -n --arg ref "$deploy_ref" --arg after "$revision" \
-            --arg message "Deploy $GITHUB_REF_NAME" '{ref: $ref, after: $after, head_commit: {message: $message}}')
+          payload=$(jq -n --arg ref "$deploy_ref" --arg sha "$revision" \
+            --arg message "Deploy $GITHUB_REF_NAME" '{ref: $ref, after: $sha, head_commit: {id: $sha, message: $message}}')
           status=$(curl --silent --show-error --fail --max-time 30 --output /dev/null --write-out '%{http_code}' \
             -H 'X-GitHub-Event: push' -H 'Content-Type: application/json' \
             --data "$payload" "$DOKPLOY_WEBHOOK_URL")
