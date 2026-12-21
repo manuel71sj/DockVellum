@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockVellum 실제 QA 결과</title>
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<!--ICONS-->
+<div class="toolbar"><span class="toolbar-id">DockVellum QA</span><button type="button" class="btn" data-print>인쇄</button></div>
+<header class="doc-head">
+  <h1>DockVellum 실제 QA 결과</h1>
+  <p class="subtitle">제품 로컬 실행 · 반응형 및 목업 비교 · 실패 항목 재검증</p>
+  <dl class="meta">
+    <div><dt>최초 검수 / 후속 검증</dt><dd>2026-12-20 / 2026-12-21</dd></div>
+    <div><dt>검증 환경</dt><dd>로컬 Docker Compose · Chromium</dd></div>
+    <div><dt>최초 웹 이미지 ID</dt><dd><code>d6a224875fd2</code></dd></div>
+    <div class="status"><dt>종합 판정</dt><dd><svg class="ic" aria-hidden="true"><use href="#i-status"/></svg>전체 인수 판정 보류</dd></div>
+  </dl>
+  <nav class="toc" aria-labelledby="toc-t"><p class="toc-title" id="toc-t">목차</p><ol>
+    <li><a href="#c1">결과 요약</a></li>
+    <li><a href="#c2">기반 및 파일 관리</a></li>
+    <li><a href="#c3">미리보기 및 다운로드</a></li>
+    <li><a href="#c4">초대·권한 및 감사 로그</a></li>
+    <li><a href="#c5">반응형·PWA 및 배포</a></li>
+    <li><a href="#c6">디자인 시안</a></li>
+  </ol></nav>
+</header>
+<main>
+  <section class="sec" id="c1">
+    <h2>결과 요약</h2>
+    <p class="lead">최초 실패 6건을 이슈로 등록해 5건을 닫았습니다. <mark>R11 DWG 변환 오류는 수정했지만 참조 DXF에 있는 치수 문자 1개가 표시되지 않아 <a href="https://github.com/manuel71sj/DockVellum/issues/20">#20</a>은 열어 두었습니다.</mark></p>
+    <dl class="figs">
+      <div><dt>통과</dt><dd><b>16</b><small>건</small></dd></div>
+      <div><dt>실패</dt><dd><b>0</b><small>건</small></dd></div>
+      <div><dt>일부 확인</dt><dd><b>7</b><small>건</small></dd></div>
+      <div><dt>미실행</dt><dd><b>1</b><small>건</small></dd></div>
+    </dl>
+    <p><b>판정 범위.</b> 위 집계는 제품과 목업의 표에 있는 24건입니다. 최초 집계는 통과 12·실패 6·일부 확인 5·미실행 1건이었습니다. 후속 검증에서 4건을 통과, 2건을 일부 확인으로 변경했습니다. 이슈 종료는 해당 수정 범위의 검증을 뜻하며, 관련 체크리스트 전체의 통과를 뜻하지는 않습니다.</p>
+    <p><b>반영 및 검증.</b> 가로 넘침(<code>3e9e24c</code>), R11 변환(<code>7abdc27</code>), 태블릿(<code>05804d4</code>)을 <code>origin/develop</code>에 반영했습니다. <code>pnpm typecheck</code>, <code>pnpm lint</code>, 격리 Docker 빌드 및 Chromium 재검증을 통과했습니다. 변경분은 Codex 교차 리뷰에서 승인됐고, R11·태블릿 변경은 독립 2차 리뷰도 통과했습니다.</p>
+    <p><b>재검증 범위.</b> 최초 검수에서는 테스트용 스페이스의 UI·API·PostgreSQL·MinIO를 대조했습니다. 후속 검증은 최초 실패 항목에 한정했으며, 나머지 행은 최초 결과를 유지합니다. 배포 환경 및 모바일 실기기는 재검증하지 않았습니다.</p>
+  </section>
+  <section class="sec" id="c2">
+    <h2>기반 및 파일 관리</h2>
+    <div class="tbl-wrap"><table><caption class="sr">기반 및 파일 관리 판정</caption><thead><tr><th scope="col">항목</th><th scope="col">판정</th><th scope="col">실행 결과와 남은 확인</th></tr></thead><tbody>
+      <tr><th scope="row">1-A 로그인과 생성 권한</th><td>통과</td><td>관리자·일반 사용자 로그인 성공. 일반 사용자 생성 요청은 미부여 403 → 부여 201 → 회수 403이었습니다.</td></tr>
+      <tr><th scope="row">1-B 스페이스 관리</th><td>통과</td><td>일반 사용자 본인 스페이스 삭제 200, 다른 소유자 스페이스 삭제 요청 403. 관리자 전체 목록에서 일반 사용자 스페이스를 확인했습니다.</td></tr>
+      <tr><th scope="row">1-C 업로드</th><td>일부 확인</td><td>단일·다중 파일, 브라우저 32 MiB 파일, 폴더 드롭 및 하위 경로 보존을 확인했습니다. 폴더 선택 대화상자는 열렸지만 자동화 도구가 디렉터리 입력에 파일을 전달하지 못해 실제 OS 폴더 선택은 보류합니다. 32 MiB는 상한 검증값이 아닙니다.</td></tr>
+      <tr><th scope="row">1-D 삭제</th><td>통과</td><td>단일·다중·하위 포함 폴더 삭제 후 API 404, 검수 대상 DB 행과 MinIO 객체 0건, 비대상 PDF는 유지됐습니다.</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="sec" id="c3">
+    <h2>미리보기 및 다운로드</h2>
+    <div class="tbl-wrap"><table><caption class="sr">미리보기 및 다운로드 판정</caption><thead><tr><th scope="col">항목</th><th scope="col">판정</th><th scope="col">실행 결과와 남은 확인</th></tr></thead><tbody>
+      <tr><th scope="row">2-A PDF·Office</th><td>통과</td><td>최초 검수에서 PDF 원본의 페이지 이동·확대·검색과 DOCX 한글·표를 확인했습니다. XLSX 원본은 확보하지 못해 새 표본 3종을 만들었습니다. 제품 PDF와 LibreOffice Calc PDF 내보내기 결과가 모두 일치했습니다. 기본 열 너비에서는 인접 셀이 비어 있으면 <code>DockVellum QA</code>가 전부 표시되고, 인접 셀에 값이 있으면 <code>DockVellu</code>로 잘립니다. 열을 넓히면 전부 표시됩니다. 원본 인쇄 레이아웃을 보존하는 기준에 따라 코드 변경 없이 <a href="https://github.com/manuel71sj/DockVellum/issues/19">#19</a>를 닫았습니다.</td></tr>
+      <tr><th scope="row">2-B 2D CAD</th><td>일부 확인</td><td>최초 검수에서 422를 반환한 R11 <code>entities-2d.dwg</code>의 변환 오류를 수정했습니다. Chromium의 실제 제품 뷰어에서 R11, DWG 2018 <code>Polyline.dwg</code>, 직접 업로드한 DXF가 모두 SVG로 열렸습니다. R11 결과는 참조 DXF의 SVG 경로 16개 중 15개와 일치합니다. LibreDWG가 치수 텍스트를 단일 공백으로 변환해 참조 DXF에 있는 치수 문자 1개가 표시되지 않습니다. <a href="https://github.com/manuel71sj/DockVellum/issues/20">#20</a>에서 추적합니다.</td></tr>
+      <tr><th scope="row">2-C 변환 상태·캐시</th><td>일부 확인</td><td>대기 202, 완료 200, 고의 손상 DWG 422 및 실패 원본의 바이트 동일 다운로드를 확인했습니다. MinIO에 변환 산출물이 있고 표본 파일당 완료 작업은 1건입니다. 같은 변환 파일 재열람 전후의 작업 수 비교는 미실행입니다.</td></tr>
+      <tr><th scope="row">2-D 원본·미지원 파일</th><td>통과</td><td>PNG·텍스트 원본 응답, SVG 샌드박스 헤더를 확인했습니다. 미지원 바이너리 미리보기는 415이며 화면에는 메타정보와 권한 있는 경우의 원본 다운로드가 표시됩니다.</td></tr>
+      <tr><th scope="row">2-E 단일·ZIP 다운로드</th><td>통과</td><td>단일 원본 다운로드, 스트리밍 ZIP의 <code>qa.pdf</code> 및 <code>folder/sub/qa.txt</code> 경로·내용을 대조했습니다. 회원과 게스트에서 모두 확인했습니다.</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="sec" id="c4">
+    <h2>초대·권한 및 감사 로그</h2>
+    <div class="tbl-wrap"><table><caption class="sr">초대·권한 및 감사 로그 판정</caption><thead><tr><th scope="col">항목</th><th scope="col">판정</th><th scope="col">실행 결과와 남은 확인</th></tr></thead><tbody>
+      <tr><th scope="row">3-A 조직 계정 초대</th><td>통과</td><td>관리자가 소유한 QA 스페이스에서 후보 검색·초대·권한 변경에 성공했습니다. 초대된 일반 사용자의 초대 관리·감사 로그 요청은 거부됐습니다.</td></tr>
+      <tr><th scope="row">3-B 게스트 진입</th><td>통과</td><td>정상 입장 200, 이메일 누락·형식 오류 400, 비밀번호 오입력 401, 만료·폐기 403. 폐기 전 발급한 게스트 세션도 접근이 거부됐습니다. DB에서 비밀번호 필드가 <code>scrypt</code> 형식으로 저장된 사실만 확인했습니다.</td></tr>
+      <tr><th scope="row">3-C 권한별 허용·거부</th><td>일부 확인</td><td>일반 사용자·게스트 API에서 네 권한의 허용·거부를 검증했습니다. 모바일 보기 전용 게스트 화면에서 업로드·다운로드·삭제·관리 버튼이 없음을 확인했습니다. 일반 사용자 UI의 전체 권한 조합은 미실행입니다.</td></tr>
+      <tr><th scope="row">3-D 스페이스 격리</th><td>통과</td><td>비초대 일반 사용자의 목록·미리보기·다운로드·감사 로그 및 게스트의 다른 스페이스 목록 요청은 403. 비로그인 목록 요청은 401이었습니다.</td></tr>
+      <tr><th scope="row">3-E 감사 이벤트</th><td>통과</td><td><code>PREVIEW</code>, <code>DOWNLOAD_FILE</code>, <code>DOWNLOAD_ZIP</code>, <code>UPLOAD</code>, <code>DELETE</code>, <code>GUEST_ENTER</code>를 확인했습니다. PDF 페이지 이동 전후 해당 열람 로그는 6건으로 동일했습니다.</td></tr>
+      <tr><th scope="row">3-F 로그 조회와 필터</th><td>일부 확인</td><td>관리자와 관리자 소유 스페이스에서 기간·행위·게스트 이메일 조합, 파일명 검색과 대상 로그 필드를 확인했습니다. 관리자와 구분되는 일반 소유자 계정으로 같은 필터 조합을 재검증하지 않았습니다.</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="sec" id="c5">
+    <h2>반응형·PWA 및 배포</h2>
+    <div class="tbl-wrap"><table><caption class="sr">반응형·PWA 및 배포 판정</caption><thead><tr><th scope="col">항목</th><th scope="col">판정</th><th scope="col">실행 결과와 남은 확인</th></tr></thead><tbody>
+      <tr><th scope="row">4-A 데스크톱</th><td>통과</td><td>1440px 브라우저에서 스페이스 이동, 디렉터리 드롭, 파일 선택 및 PDF 분할 미리보기를 확인했습니다. 1024px에서 페이지 가로 넘침이 없었습니다.</td></tr>
+      <tr><th scope="row">4-B 태블릿</th><td>통과</td><td>768–1023px에서 접이식 스페이스 탐색, 2열 카드/리스트 전환, 상단 일괄 선택, 전체 화면 뷰어를 구현했습니다. Chromium 767·768·820·1023·1024px에서 전환 경계와 가로 넘침을 확인했습니다. 812×375px에서 중첩 폴더 업로드·목록 스크롤·선택을, 820px에서 게스트 링크 발급과 감사 로그 이동을 확인했습니다. 화면 폭 전환 시 뷰어 유지 및 닫을 때 파일 버튼으로 포커스 복귀도 확인했습니다. <a href="https://github.com/manuel71sj/DockVellum/issues/21">#21</a> 종료.</td></tr>
+      <tr><th scope="row">4-C 스마트폰</th><td>일부 확인</td><td>최초 검수의 관리자 375px 다중 선택·취소와 전체 화면 PDF 핀치 확대는 정상입니다. 보기 전용 게스트의 가로 넘침을 수정한 뒤, 빈 스페이스에서 375·390·767px 모두 페이지 가로 넘침이 없었습니다. 수정 후 파일이 들어 있는 보기 전용 게스트 화면과 모바일 실기기는 검증하지 않았습니다. 가로 넘침 수정 이슈 <a href="https://github.com/manuel71sj/DockVellum/issues/16">#16</a>은 닫았습니다.</td></tr>
+      <tr><th scope="row">4-D PWA</th><td>일부 확인</td><td>매니페스트 <code>display: standalone</code>, 시작 URL과 설치 아이콘을 확인했고 Chromium 설치 가능성 검사에서 오류가 없었습니다. 실기기 홈 화면 설치·재실행은 미실행입니다.</td></tr>
+      <tr><th scope="row">4-E Docker 기동</th><td>통과</td><td>실행 중인 Compose의 웹·DB·MinIO·워커 및 초기화 컨테이너 종료 코드 0을 확인했습니다. 웹 로그인 → MinIO 업로드 → 워커 변환 → PDF·SVG 제공까지 연결됐습니다. 기존 서비스를 재기동하지 않았습니다.</td></tr>
+      <tr><th scope="row">4-F 스토리지 전환</th><td>미실행</td><td>실제 외부 시험용 S3 버킷 및 접근 설정이 제공되지 않았습니다. 이번 실행에서 로컬 MinIO 결과를 외부 S3 통과로 간주하지 않았습니다.</td></tr>
+    </tbody></table></div>
+    <figure class="shot">
+      <img src="./shots/qa-guest-overflow-375.png" alt="375px 모바일 게스트 파일 목록과 PDF 미리보기의 오른쪽 끝이 뷰포트를 넘친 화면">
+      <figcaption><p>수정 전 비교 자료: 보기 전용 게스트 뷰포트 375px, 문서 스크롤 폭 465px.</p></figcaption>
+    </figure>
+  </section>
+  <section class="sec" id="c6">
+    <h2>디자인 시안</h2>
+    <p><b>정적 목업 별도 검수.</b> 세 안에서 파일 선택 시 제목 변경, ZIP 선택 카운트, 확대와 원래 배율 복귀를 확인했습니다. A·C는 전체 선택과 모바일 드로어도 동작했습니다. 이 결과는 실제 파일 처리의 근거가 아닙니다.</p>
+    <div class="tbl-wrap"><table><caption class="sr">정적 디자인 시안 판정</caption><thead><tr><th scope="col">항목</th><th scope="col">판정</th><th scope="col">실행 결과</th></tr></thead><tbody>
+      <tr><th scope="row">A · Vellum</th><td>통과</td><td>최초 768px에서 126px 넘쳤습니다. 수정 후 Chromium 375·767·768px 모두 페이지 가로 넘침이 없었고, 파일 선택 시 미리보기 제목도 갱신됐습니다. <a href="https://github.com/manuel71sj/DockVellum/issues/17">#17</a> 종료.</td></tr>
+      <tr><th scope="row">B · Slate Studio</th><td>통과</td><td>최초 768px에서 16px 넘쳤습니다. 수정 후 Chromium 375·767·768px 모두 페이지 가로 넘침이 없었고, 파일 선택 시 미리보기 제목도 갱신됐습니다. <a href="https://github.com/manuel71sj/DockVellum/issues/18">#18</a> 종료.</td></tr>
+      <tr><th scope="row">C · Swiss Archive</th><td>통과</td><td>1440·1024·1023·768·767·375px에서 넘침이 없었고, 키보드 목록 포커스에 2px 실선이 표시됐습니다.</td></tr>
+    </tbody></table></div>
+  </section>
+</main>
+<footer class="doc-foot"><p>검수 기준: <code>dockvellum-qa-checklist.html</code> · DWG 비교 샘플: LibreDWG 공개 테스트 자료의 R11 및 2018 도면.</p></footer>
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t"><div class="dlg-head"><p class="dlg-title" id="dlg-t"></p><form method="dialog"><button type="submit" class="btn">닫기</button></form></div><div class="dlg-body"></div></dialog>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>
